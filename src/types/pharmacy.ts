@@ -10,6 +10,13 @@ export interface PharmacyPosConfig {
   aumentoGenerico?: number | string | null;
 }
 
+/** Componente `pharmacy.marca`: apariencia del POS en esa farmacia. Ver `lib/marca.ts`. */
+export interface PharmacyMarca {
+  colorPrincipal?: string | null;
+  logo?: { url: string } | null;
+  logoTicket?: { url: string } | null;
+}
+
 export interface PharmacyType {
   id: number;
   documentId: string;
@@ -25,4 +32,6 @@ export interface PharmacyType {
   estado: "activo" | "inactivo";
   /** Solo viene cuando la consulta lo pide con populate. */
   posConfig?: PharmacyPosConfig | null;
+  /** Solo viene cuando la consulta lo pide con populate. */
+  marca?: PharmacyMarca | null;
 }

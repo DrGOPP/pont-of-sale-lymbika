@@ -3,6 +3,8 @@ export interface CierreResumenData {
   /** Solo los usa el ticket resumen para el encabezado. */
   pharmacyDireccion?: string | null;
   pharmacyTelefono?: string | null;
+  /** Logo de la farmacia para el ticket del corte (`marca.logoTicketUrl`). */
+  logoTicketUrl?: string;
   /** Quien abrió el turno; `cerradoPor` puede ser otra persona. */
   operador?: string;
   tipoCambio?: number;

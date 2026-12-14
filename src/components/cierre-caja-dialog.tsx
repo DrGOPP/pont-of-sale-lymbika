@@ -62,7 +62,7 @@ function CashInput({ id, label, value, onChange }: { id: string; label: string; 
 }
 
 export function CierreCajaDialog({ open, onClose }: CierreCajaDialogProps) {
-  const { caja, efectivo, refetch, refetchEfectivo, setCierreResumen, posConfig } = useCaja();
+  const { caja, efectivo, refetch, refetchEfectivo, setCierreResumen, posConfig, marca } = useCaja();
   const [step, setStep] = useState<Step>("declaracion");
   const [finalCashMXN, setFinalCashMXN] = useState("");
   const [finalCashUSD, setFinalCashUSD] = useState("");
@@ -117,6 +117,8 @@ export function CierreCajaDialog({ open, onClose }: CierreCajaDialogProps) {
         pharmacyName: caja.pharmacy?.nombre,
         pharmacyDireccion: caja.pharmacy?.direccion,
         pharmacyTelefono: caja.pharmacy?.contacto_tel,
+        // Se guarda aquí: después del cierre la caja ya no está y la marca volvería a Lymbika.
+        logoTicketUrl: marca.logoTicketUrl,
         operador: caja.operador,
         tipoCambio: caja.tipoCambio ?? undefined,
         apertura: caja.fecha,

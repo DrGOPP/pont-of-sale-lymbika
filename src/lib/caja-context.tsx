@@ -7,6 +7,7 @@ import { useEfectivoCaja, EfectivoCaja } from "@/api/useEfectivoCaja";
 import { CierreResumenData } from "@/types/cierre";
 import { autoCloseCajas } from "@/api/autoCloseCajas";
 import { DEFAULT_POS_CONFIG, resolvePosConfig, type PosConfig } from "@/lib/pos-config";
+import { DEFAULT_MARCA, resolveMarca, type Marca } from "@/lib/marca";
 
 interface CajaContextType {
   caja: CajaType | null;
@@ -20,6 +21,8 @@ interface CajaContextType {
   setCierreResumen: (data: CierreResumenData | null) => void;
   /** Tarifas y formas de pago de la farmacia de la caja abierta (defaults sin caja). */
   posConfig: PosConfig;
+  /** Color y logos de la farmacia de la caja abierta (la de Lymbika sin caja). */
+  marca: Marca;
   /**
    * El operador pidió elegir otra sucursal con una caja ya abierta (botón del navbar).
    * Sin esto el POS siempre entra a la farmacia guardada en la computadora.
@@ -39,6 +42,7 @@ const CajaContext = createContext<CajaContextType>({
   cierreResumen: null,
   setCierreResumen: () => {},
   posConfig: DEFAULT_POS_CONFIG,
+  marca: DEFAULT_MARCA,
   cambiandoFarmacia: false,
   setCambiandoFarmacia: () => {},
 });
@@ -70,9 +74,10 @@ export function CajaProvider({ children }: { children: React.ReactNode }) {
   );
 
   const posConfig = useMemo(() => resolvePosConfig(result?.pharmacy?.posConfig), [result?.pharmacy?.posConfig]);
+  const marca = useMemo(() => resolveMarca(result?.pharmacy?.marca), [result?.pharmacy?.marca]);
 
   return (
-    <CajaContext.Provider value={{ caja: result, loading, refetch, efectivo, refetchEfectivo, pharmacyId, setPharmacyId, cierreResumen, setCierreResumen, posConfig, cambiandoFarmacia, setCambiandoFarmacia }}>
+    <CajaContext.Provider value={{ caja: result, loading, refetch, efectivo, refetchEfectivo, pharmacyId, setPharmacyId, cierreResumen, setCierreResumen, posConfig, marca, cambiandoFarmacia, setCambiandoFarmacia }}>
       {children}
     </CajaContext.Provider>
   );

@@ -45,7 +45,7 @@ export function useCheckout({
   setCheckoutOpen,
   setSaleResult,
 }: UseCheckoutParams) {
-  const { caja, refetchEfectivo } = useCaja();
+  const { caja, refetchEfectivo, marca } = useCaja();
   const membershipName = useMembershipName();
   const isMember = priceMode === "member";
   // Membresía y "Precio por tipo" cobran el 3% por tarjeta; mostrador y proveedor no.
@@ -177,6 +177,7 @@ export function useCheckout({
       receiptId,
       operador,
       pharmacyName: caja?.pharmacy?.nombre,
+      logoUrl: marca.logoTicketUrl,
       items: items.map((item, i) => ({
         productName: item.type === "product" ? item.product.productName : item.serviceRate.medical_service?.name ?? "",
         quantity: item.quantity,

@@ -31,6 +31,7 @@ import { MANAGEMENT_FEE_RATE } from "@/lib/pricing";
 import { ReturnDialog } from "@/components/admin/return-dialog";
 import { InvoiceFromSaleDialog } from "@/components/admin/invoice-from-sale-dialog";
 import { fmtMoney } from "@/lib/format";
+import { resolveMarca } from "@/lib/marca";
 import { permisoApi, usePermisos } from "@/lib/permisos-context";
 
 interface SaleDetailDialogProps {
@@ -100,6 +101,8 @@ export function SaleDetailDialog({ venta, open, onClose, onReturnComplete }: Sal
       receiptId: venta!.id,
       operador: venta!.operador ?? "",
       pharmacyName: venta!.pharmacies?.[0]?.nombre,
+      // El de la farmacia de la venta, no el de la caja abierta en esta computadora.
+      logoUrl: resolveMarca(venta!.pharmacies?.[0]?.marca).logoTicketUrl,
       items: venta!.venta.map((item) => ({
         productName: item.productName,
         quantity: item.quantity,

@@ -1,6 +1,7 @@
 import { CierreResumenData } from "@/types/cierre";
 import { PagosResumen } from "@/api/getReporteCierre";
 import { fmtNum } from "@/lib/format";
+import { LOGO_TICKET_DEFAULT, attr } from "@/lib/marca";
 
 function fmtDateTime(value: Date | string) {
   const d = new Date(value);
@@ -48,7 +49,7 @@ export function printCierreTicket(resumen: CierreResumenData, pagos: PagosResume
 </head>
 <body>
   <div class="header">
-    <img src="/Logotipo-print.png" alt="Logo" />
+    <img src="${attr(resumen.logoTicketUrl ?? LOGO_TICKET_DEFAULT)}" alt="Logo" />
     ${resumen.pharmacyDireccion ? `<p>${resumen.pharmacyDireccion}</p>` : ""}
     ${resumen.pharmacyTelefono ? `<p>Tel. ${resumen.pharmacyTelefono}</p>` : ""}
   </div>

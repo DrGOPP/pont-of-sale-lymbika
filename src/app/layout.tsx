@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { Navbar } from "@/components/navbar";
 import { ForbiddenProvider } from "@/lib/forbidden-context";
 import { CajaProvider } from "@/lib/caja-context";
+import { MarcaTheme } from "@/components/marca-theme";
 import { PermisosProvider } from "@/lib/permisos-context";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
@@ -35,6 +36,7 @@ export default function RootLayout({
         <ForbiddenProvider>
           <PermisosProvider>
             <CajaProvider>
+              <MarcaTheme />
               <Navbar />
               <main className="flex-1 flex flex-col overflow-hidden">
                 {children}

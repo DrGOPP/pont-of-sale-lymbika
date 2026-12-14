@@ -14,6 +14,7 @@ import { PERMISO_CAMBIAR_SUCURSAL, usePermisos } from "@/lib/permisos-context";
 import { SECCIONES_ADMIN, seccionPermitida } from "@/lib/admin-secciones";
 import { CierreCajaDialog } from "@/components/cierre-caja-dialog";
 import { fmtMoney } from "@/lib/format";
+import { LOGO_DEFAULT } from "@/lib/marca";
 
 export function Navbar() {
   const router = useRouter();
@@ -21,7 +22,7 @@ export function Navbar() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [mounted, setMounted] = useState(false);
   const { isForbidden } = useForbidden();
-  const { caja, efectivo, setCambiandoFarmacia } = useCaja();
+  const { caja, efectivo, setCambiandoFarmacia, marca } = useCaja();
   const { listo: permisosListos, puede } = usePermisos();
   // "Admin" lleva a la primera sección que el rol puede abrir; sin ninguna, no se muestra.
   const primeraSeccion = permisosListos ? SECCIONES_ADMIN.find((s) => seccionPermitida(s, puede)) : undefined;
@@ -44,7 +45,13 @@ export function Navbar() {
     <>
     <header className="sticky top-0 z-50 flex h-14 items-center justify-between bg-primary px-4 text-primary-foreground">
       <div className="flex items-center gap-3">
-        <img src="/logo.svg" alt="Logo" className="h-9 w-9 rounded-full" />
+        {/* El logo de una farmacia suele ser transparente y se pierde sobre su color principal:
+            va en un círculo blanco con margen. El de Lymbika ya trae su fondo y se queda igual. */}
+        <img
+          src={marca.logoUrl}
+          alt="Logo"
+          className={`h-9 w-9 rounded-full object-contain ${marca.logoUrl === LOGO_DEFAULT ? "" : "bg-white p-1"}`}
+        />
         <div>
           <h1 className="text-sm font-bold leading-tight">
             {caja?.pharmacy?.nombre ?? "Caja no Iniciada"}

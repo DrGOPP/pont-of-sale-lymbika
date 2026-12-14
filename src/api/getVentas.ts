@@ -17,6 +17,8 @@ const POPULATE = [
   "populate[venta][populate][service_rate][fields][1]=documentId",
   "populate[pharmacies][fields][0]=documentId",
   "populate[pharmacies][fields][1]=nombre",
+  // Logo de ticket de la farmacia de la venta, para que la reimpresión salga con el suyo.
+  "populate[pharmacies][populate][marca][populate][logoTicket][fields][0]=url",
 ];
 
 /** Una venta con lo mismo que trae el historial, para abrir su detalle desde otra pantalla. */

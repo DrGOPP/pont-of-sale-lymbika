@@ -1,6 +1,7 @@
 import { impuestoLabel } from "@/lib/pricing";
 import { feeSumaAlTotal, type IvaBreakdown } from "@/lib/tax";
 import { fmtMoney } from "@/lib/format";
+import { LOGO_TICKET_DEFAULT, attr } from "@/lib/marca";
 
 export interface ReceiptItem {
   productName: string;
@@ -39,6 +40,8 @@ interface ReceiptData {
   change: number;
   fecha?: Date | string;
   pharmacyName?: string;
+  /** Logo de la farmacia para la térmica (`marca.logoTicketUrl`); sin él, el de Lymbika. */
+  logoUrl?: string;
   isMember?: boolean;
   /** Nombre comercial de la membresía (`useMembershipName`). */
   membershipName: string;
@@ -238,7 +241,7 @@ export function buildReceiptHtml(data: ReceiptData): string {
     </head>
     <body>
       <div class="header">
-        <img src="/Logotipo-print.png" alt="Logo" />
+        <img src="${attr(data.logoUrl ?? LOGO_TICKET_DEFAULT)}" alt="Logo" />
         <p>Punto de Venta</p>
         <h1>${pharmacyName ?? ""}</h1>
         <p>${date} — ${time}</p>
