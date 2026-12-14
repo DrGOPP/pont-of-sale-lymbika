@@ -33,8 +33,8 @@ const fecha = (iso: string) => new Date(iso).toLocaleString("es-MX");
 
 /**
  * Tarifa con la que se cotizó el ticket. Una sola columna y no dos banderas porque son
- * excluyentes por construcción: `PriceMode` es un valor, no tres flags, así que membresía
- * y Precio de proveedor no pueden estar activos a la vez.
+ * excluyentes por construcción: `PriceMode` es un valor, no varias banderas, así que
+ * membresía, Precio de proveedor y Precio por tipo no pueden estar activos a la vez.
  *
  * Las ventas anteriores a estos campos no traen ninguno y caen en "Mostrador", que es la
  * lectura correcta: antes de que existiera la tarifa, todo se cobraba a precio de lista.
@@ -62,8 +62,12 @@ function feeEnPrecio(v: {
   return feeSumaAlTotal(v.subtotal, v.iva, v.total, fee) ? "No" : "Sí";
 }
 
-function tarifa(v: { esProveedor?: boolean; esMembresia?: boolean }, membershipName: string): string {
+function tarifa(
+  v: { esProveedor?: boolean; esMembresia?: boolean; esPrecioPorTipo?: boolean },
+  membershipName: string
+): string {
   if (v.esProveedor) return "Proveedor";
+  if (v.esPrecioPorTipo) return "Precio R+C Farma";
   if (v.esMembresia) return membershipName;
   return "Mostrador";
 }

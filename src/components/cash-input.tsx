@@ -24,7 +24,8 @@ interface CashInputProps {
   allowUSD?: boolean;
   allowTarjeta?: boolean;
   allowTransfe?: boolean;
-  isMember?: boolean;
+  /** La tarifa cobra el 3% por tarjeta (membresía o "Precio por tipo"). */
+  conRecargo?: boolean;
 }
 
 export function CashInput({
@@ -36,12 +37,12 @@ export function CashInput({
   allowUSD = true,
   allowTarjeta = false,
   allowTransfe = false,
-  isMember = false,
+  conRecargo = false,
 }: CashInputProps) {
   const [currentAmount, setCurrentAmount] = useState("");
   const [currency, setCurrency] = useState<CashCurrency>("MXN");
 
-  const charge = computeCharge(entries, total, isMember, tipoCambio);
+  const charge = computeCharge(entries, total, conRecargo, tipoCambio);
   const { receivedTotal, remaining, change, isCovered } = charge;
 
   const parsedAmount = parseFloat(currentAmount);
@@ -53,7 +54,7 @@ export function CashInput({
   // comparar el swipe contra el total impedía capturar el 103 de una venta de 100.
   const nonCashBase = charge.cardBase + charge.transfeBase;
   const prospective = hasValidAmount
-    ? computeCharge([...entries, { amount: parsedAmount, currency }], total, isMember, tipoCambio)
+    ? computeCharge([...entries, { amount: parsedAmount, currency }], total, conRecargo, tipoCambio)
     : charge;
   const nonCashOverflow =
     isNonCash &&
@@ -63,7 +64,7 @@ export function CashInput({
   // Tope del monto que se puede teclear en la moneda actual, en sus propios términos.
   const nonCashCapBase = Math.max(0, total - nonCashBase);
   const nonCashCap =
-    currency === "tarjeta" && isMember ? nonCashCapBase * (1 + CARD_SURCHARGE_RATE) : nonCashCapBase;
+    currency === "tarjeta" && conRecargo ? nonCashCapBase * (1 + CARD_SURCHARGE_RATE) : nonCashCapBase;
 
   function addEntry() {
     if (!hasValidAmount || nonCashOverflow) return;
@@ -176,7 +177,7 @@ export function CashInput({
 
       {isNonCash && remaining > 0 && (() => {
         const restanteAmount =
-          currency === "tarjeta" && isMember
+          currency === "tarjeta" && conRecargo
             ? remaining * (1 + CARD_SURCHARGE_RATE)
             : remaining;
         return (

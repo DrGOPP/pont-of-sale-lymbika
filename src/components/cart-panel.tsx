@@ -10,14 +10,15 @@ import { CartTotals } from "@/components/cart-totals";
 import { CheckoutDialog } from "@/components/checkout-dialog";
 import { SaleCompleteDialog } from "@/components/sale-complete-dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { ShoppingCart, BadgePercent, ScanBarcode, Building2 } from "lucide-react";
+import { ShoppingCart, BadgePercent, ScanBarcode, Building2, Tags } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { useCaja } from "@/lib/caja-context";
 import { useCartTotals } from "@/hooks/useCartTotals";
 import { useCheckout } from "@/hooks/useCheckout";
-import { MANAGEMENT_FEE_RATE, type ImpuestoLinea, type PriceMode } from "@/lib/pricing";
+import { MANAGEMENT_FEE_RATE, tarifaConRecargoTarjeta, type ImpuestoLinea, type PriceMode } from "@/lib/pricing";
 import { allowedPriceMode } from "@/lib/pos-config";
+import { fmtPct } from "@/lib/format";
 import type { MetodoPago } from "@/types/venta";
 
 interface CartPanelProps {
@@ -62,13 +63,14 @@ export function CartPanel({
   // Sin tipo de cambio (farmacia que no acepta dólares) se divide entre 1 y no se muestra USD.
   const tipoCambio = caja?.tipoCambio || 1;
   const priceMode = allowedPriceMode(savedPriceMode, posConfig);
+  const aumentos = posConfig.aumentosPorTipo;
 
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [saleResult, setSaleResult] = useState<{ paymentMethod: MetodoPago; change: number; cardCharge: number } | null>(null);
   const [barcodeInput, setBarcodeInput] = useState("");
 
-  const { total, subtotal, iva, ahorro, getPrice, ivaBreakdown, managementFee, feeBase } =
-    useCartTotals(items, priceMode);
+  const { total, subtotal, iva, ahorro, getPrice, ivaBreakdown, managementFee, feeBase, aumentoPorTipo } =
+    useCartTotals(items, priceMode, aumentos);
 
   const { handleConfirm } = useCheckout({
     items,
@@ -78,6 +80,7 @@ export function CartPanel({
     priceMode,
     ivaBreakdown,
     managementFee,
+    aumentoPorTipo,
     feeBase,
     getPrice,
     onSaleComplete,
@@ -142,6 +145,7 @@ export function CartPanel({
                   key={cartItemKey(item)}
                   item={item}
                   priceMode={priceMode}
+                  aumentos={aumentos}
                   onUpdateQuantity={onUpdateQuantity}
                   onRemoveItem={onRemoveItem}
                   onUpdatePrice={onUpdatePrice}
@@ -182,6 +186,25 @@ export function CartPanel({
             </div>
           )}
 
+          {aumentos && (
+            <div className="flex items-center justify-between border-t px-4 py-3" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center gap-2">
+                <Tags className="h-4 w-4 text-teal-500" />
+                <div>
+                  <span className="text-sm font-medium">Precio R+C Farma</span>
+                  {/* Para el cajero; el ticket no lo menciona. */}
+                  <p className="text-xs text-muted-foreground">
+                    Patente +{fmtPct(aumentos.patente)} · Genérico +{fmtPct(aumentos.generico)} 
+                  </p>
+                </div>
+              </div>
+              <Switch
+                checked={priceMode === "porTipo"}
+                onCheckedChange={(v) => onSetPriceMode(v ? "porTipo" : "regular")}
+              />
+            </div>
+          )}
+
           <CartTotals
             subtotal={subtotal}
             total={total}
@@ -209,6 +232,7 @@ export function CartPanel({
         total={total}
         tipoCambio={tipoCambio}
         isMember={priceMode === "member"}
+        conRecargoTarjeta={tarifaConRecargoTarjeta(priceMode)}
         managementFee={managementFee}
         feeBase={feeBase}
         allowUSD={posConfig.pagoUSD}

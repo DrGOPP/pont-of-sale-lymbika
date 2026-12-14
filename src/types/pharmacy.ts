@@ -5,6 +5,9 @@ export interface PharmacyPosConfig {
   pagoUSD?: boolean | null;
   pagoTarjeta?: boolean | null;
   pagoTransferencia?: boolean | null;
+  /** % sobre `priceMember` de "Precio por tipo". Strapi manda los decimales como string o number. */
+  aumentoPatente?: number | string | null;
+  aumentoGenerico?: number | string | null;
 }
 
 export interface PharmacyType {

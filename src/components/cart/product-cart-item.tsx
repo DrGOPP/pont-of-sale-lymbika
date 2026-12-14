@@ -9,33 +9,37 @@ import { PriceEditor } from "./price-editor";
 import { QuantityControls } from "./quantity-controls";
 import { SENTINEL_EXPIRATION } from "@/lib/lotes";
 import {
-  MANAGEMENT_FEE_RATE,
-  isSpecialPrice,
   itemFeeAmount,
+  itemFeeRate,
+  itemHasSpecialPrice,
   itemImpuesto,
   itemUnitPrice,
+  type AumentosPorTipo,
   type ImpuestoLinea,
   type PriceMode,
 } from "@/lib/pricing";
 import { TaxChip } from "./tax-chip";
-import { fmtMoney } from "@/lib/format";
+import { fmtMoney, fmtPct } from "@/lib/format";
 
 interface ProductCartItemProps {
   item: Extract<CartItemType, { type: "product" }>;
   priceMode: PriceMode;
+  aumentos?: AumentosPorTipo | null;
   onUpdateQuantity: (itemKey: string, delta: number) => void;
   onRemoveItem: (itemKey: string) => void;
   onUpdatePrice: (itemKey: string, newPrice: number | undefined) => void;
   onUpdateImpuesto: (itemKey: string, impuesto: ImpuestoLinea | undefined) => void;
 }
 
-export function ProductCartItem({ item, priceMode, onUpdateQuantity, onRemoveItem, onUpdatePrice, onUpdateImpuesto }: ProductCartItemProps) {
+export function ProductCartItem({ item, priceMode, aumentos, onUpdateQuantity, onRemoveItem, onUpdatePrice, onUpdateImpuesto }: ProductCartItemProps) {
   const key = cartItemKey(item);
   const { product, quantity } = item;
-  const displayPrice = itemUnitPrice(item, priceMode);
+  const displayPrice = itemUnitPrice(item, priceMode, aumentos);
   const hasOverride = item.overridePrice !== undefined;
-  const specialPrice = isSpecialPrice(priceMode);
-  const feeAmount = itemFeeAmount(item, priceMode);
+  const specialPrice = itemHasSpecialPrice(item, priceMode, aumentos);
+  const feeAmount = itemFeeAmount(item, priceMode, aumentos);
+  const feeRate = itemFeeRate(item, priceMode, aumentos);
+  const esPorTipo = priceMode === "porTipo";
   const imageUrl = urlImagen(product.images?.[0]?.url, 128);
   const lot = item.selectedLot;
   const showCaducidad = lot?.expirationDate && lot.expirationDate < SENTINEL_EXPIRATION;
@@ -131,12 +135,19 @@ export function ProductCartItem({ item, priceMode, onUpdateQuantity, onRemoveIte
           onUpdateImpuesto={onUpdateImpuesto}
         />
         {feeAmount > 0 && (
-          // El fee ya está dentro del precio de arriba; esto solo explica de dónde sale.
+          // El fee o el aumento ya están dentro del precio de arriba; esto solo explica de
+          // dónde salen. Es para el cajero: el ticket no lo imprime.
           <span
-            className="rounded-md border border-dashed border-indigo-300 px-1.5 text-xs text-indigo-600"
-            title={`Incluye management fee de ${fmtMoney(feeAmount * quantity)}`}
+            className={`rounded-md border border-dashed px-1.5 text-xs ${esPorTipo ? "border-teal-300 text-teal-600" : "border-indigo-300 text-indigo-600"}`}
+            title={`Incluye ${esPorTipo ? "aumento de precio por tipo" : "management fee"} de ${fmtMoney(feeAmount * quantity)}`}
           >
-            +{MANAGEMENT_FEE_RATE * 100}% fee
+            +{fmtPct(feeRate * 100)}{esPorTipo ? "" : " fee"}
+          </span>
+        )}
+        {esPorTipo && !specialPrice && !hasOverride && (
+          // Sin drug_type (o sin priceMember) la tarifa no aplica: que el cajero vea por qué.
+          <span className="text-xs text-muted-foreground" title="Precio por tipo solo aplica a patente y genéricos">
+            precio normal
           </span>
         )}
       </div>

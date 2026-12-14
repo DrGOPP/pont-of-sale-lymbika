@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Printer, RotateCcw, NotebookPen, BadgePercent, FileText, Building2 } from "lucide-react";
+import { Printer, RotateCcw, NotebookPen, BadgePercent, FileText, Building2, Tags } from "lucide-react";
 import { VentaItemType, VentaType } from "@/types/venta";
 import { lineLots, lotPortionLabel } from "@/lib/venta-lotes";
 import { printReceipt } from "@/lib/print-receipt";
@@ -80,6 +80,8 @@ export function SaleDetailDialog({ venta, open, onClose, onReturnComplete }: Sal
   // El recargo se lee del guardado (tasa vigente el día de la venta), no se re-deriva.
   const cardSurcharge = ventaCardSurcharge(venta);
   const managementFee = venta.managementFee ?? 0;
+  // Strapi manda los decimales como string en algunas respuestas: Number() antes de comparar.
+  const aumentoPorTipo = Number(venta.aumentoPorTipo ?? 0);
   const cardBase =
     venta.metodoPago === "tarjeta" || venta.metodoPago === "mixto"
       ? ventaCardCharged(venta) - cardSurcharge
@@ -182,6 +184,12 @@ export function SaleDetailDialog({ venta, open, onClose, onReturnComplete }: Sal
                 <div className="col-span-2 flex items-center gap-2 rounded-md border border-indigo-200 bg-indigo-50 px-3 py-2 text-indigo-700">
                   <Building2 className="h-4 w-4 shrink-0" />
                   <span className="text-sm font-medium">Venta a precio de proveedor</span>
+                </div>
+              )}
+              {venta.esPrecioPorTipo && (
+                <div className="col-span-2 flex items-center gap-2 rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-teal-700">
+                  <Tags className="h-4 w-4 shrink-0" />
+                  <span className="text-sm font-medium">Venta con precio por tipo (patente / genérico)</span>
                 </div>
               )}
               {venta.metodoPago === "mixto" && cardBase > 0 && (
@@ -296,6 +304,13 @@ export function SaleDetailDialog({ venta, open, onClose, onReturnComplete }: Sal
                   {feeEsCargo ? "" : "Incluye "}management fee ({MANAGEMENT_FEE_RATE * 100}%)
                 </span>
                 <span>{feeEsCargo ? "+" : ""}{fmtMoney(managementFee)}</span>
+              </div>
+            )}
+            {aumentoPorTipo > 0 && (
+              // Solo aquí: el ticket del cliente no lo menciona. Ya está dentro del total.
+              <div className="flex justify-between text-teal-700">
+                <span>Incluye aumento de precio por tipo</span>
+                <span>{fmtMoney(aumentoPorTipo)}</span>
               </div>
             )}
             {cardSurcharge > 0 && (

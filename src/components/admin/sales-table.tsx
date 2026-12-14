@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from "react";
 import { type DateRange } from "react-day-picker";
-import { BadgePercent, Building2, Download } from "lucide-react";
+import { BadgePercent, Building2, Download, Tags } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -174,6 +174,7 @@ export function SalesTable({ ventas, sucursalFija }: SalesTableProps) {
 
   function tarifa(v: VentaType): string {
     if (v.esProveedor) return "Proveedor";
+    if (v.esPrecioPorTipo) return "Precio por tipo";
     if (v.esMembresia) return membershipName;
     return "Mostrador";
   }
@@ -331,6 +332,12 @@ export function SalesTable({ ventas, sucursalFija }: SalesTableProps) {
                           <Badge className="gap-1 bg-indigo-100 text-indigo-700 hover:bg-indigo-100 border-indigo-200 font-normal text-xs px-1.5 py-0">
                             <Building2 className="h-3 w-3" />
                             Proveedor
+                          </Badge>
+                        )}
+                        {venta.esPrecioPorTipo && (
+                          <Badge className="gap-1 bg-teal-100 text-teal-700 hover:bg-teal-100 border-teal-200 font-normal text-xs px-1.5 py-0">
+                            <Tags className="h-3 w-3" />
+                            Precio por tipo
                           </Badge>
                         )}
                       </div>

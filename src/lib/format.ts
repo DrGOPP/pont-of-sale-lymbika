@@ -31,6 +31,11 @@ export function fmtInt(n: number): string {
   return n.toLocaleString("es-MX", { maximumFractionDigits: 0 });
 }
 
+/** Porcentaje ya expresado en por ciento (`15` → `15%`, `1.5` → `1.5%`), sin decimales de sobra. */
+export function fmtPct(n: number): string {
+  return `${(n ?? 0).toLocaleString("es-MX", { maximumFractionDigits: 2 })}%`;
+}
+
 /** Forma corta para ticks de eje y etiquetas de barra, donde no cabe la cifra completa. */
 export function fmtCompact(n: number): string {
   const abs = Math.abs(n);

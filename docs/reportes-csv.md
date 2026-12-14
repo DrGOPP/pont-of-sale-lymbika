@@ -242,7 +242,7 @@ reporte cae al del catálogo, con la misma deriva de antes.
 
 ---
 
-## Las tres tarifas
+## Las tarifas
 
 Son excluyentes: un ticket se cobra con una sola. La columna **Tarifa** aparece en los dos
 archivos.
@@ -252,6 +252,7 @@ archivos.
 | **Mostrador** | Precio de lista. Es la venta normal. | Ninguno. |
 | **Lymbika+** | Precio preferente de socio. | Si paga con tarjeta, **3 %** de recargo en la terminal. |
 | **Proveedor** | Precio de proveedor **con el management fee del 10 % ya dentro**. | Ninguno al final del ticket. |
+| **Precio por tipo** | Precio de proveedor **más un % según el tipo**: patente y genérico llevan cada uno el % que capturó la farmacia (p. ej. +1 % y +15 %). Lo demás y las consultas, a precio de lista. | Si paga con tarjeta, **3 %** de recargo en la terminal. |
 
 Las ventas anteriores a que existieran estas tarifas aparecen como **Mostrador**, que es la
 lectura correcta: en ese entonces todo se cobraba a precio de lista.

@@ -9,7 +9,7 @@ import { fmtMoney } from "@/lib/format";
 import {
   SERVICE_IMPUESTO,
   impuestoLabel,
-  isSpecialPrice,
+  itemHasSpecialPrice,
   itemUnitPrice,
   type PriceMode,
 } from "@/lib/pricing";
@@ -27,7 +27,8 @@ export function ServiceCartItem({ item, priceMode, onUpdateQuantity, onRemoveIte
   const { serviceRate, quantity } = item;
   const displayPrice = itemUnitPrice(item, priceMode);
   const hasOverride = item.overridePrice !== undefined;
-  const specialPrice = isSpecialPrice(priceMode);
+  // En "Precio por tipo" la consulta va a su tarifa normal: no se resalta.
+  const specialPrice = itemHasSpecialPrice(item, priceMode);
 
   return (
     <div className="group rounded-lg border p-2">

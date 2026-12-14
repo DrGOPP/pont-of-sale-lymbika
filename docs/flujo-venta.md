@@ -79,12 +79,13 @@ El núcleo está en el backend: `backend-ecommerce/src/api/pos-stock/services/st
   pide más de lo que tiene su lote o la farmacia, la línea lo avisa en ámbar y al cobrar el
   servidor completa con otros lotes o sin lote.
 - Cada carrito tiene una **tarifa** (`priceMode`): `regular`, `member` (la membresía; su nombre comercial sale de
-  `site-config.membershipName` en Strapi) o
-  `proveedor` ([pricing.ts](../src/lib/pricing.ts)). Es un solo valor, así que los dos
-  switches del panel no pueden quedar encendidos a la vez.
+  `site-config.membershipName` en Strapi), `proveedor` o `porTipo` ("Precio por tipo")
+  ([pricing.ts](../src/lib/pricing.ts)). Es un solo valor, así que los switches del panel
+  no pueden quedar encendidos a la vez.
 - El precio de lista de la línea sale de esta prelación:
   1. `overridePrice` si el cajero editó el precio manualmente, si no
-  2. `priceMember` si la tarifa es `member` o `proveedor`, si no
+  2. `priceMember` si la tarifa es `member` o `proveedor`, o si es `porTipo` y el producto
+     es patente o genérico con `priceMember` capturado, si no
   3. `price` regular.
 
   Sobre ese precio de lista actúa después el impuesto de la línea (ver 4.1).
@@ -100,6 +101,19 @@ El núcleo está en el backend: `backend-ecommerce/src/api/pos-stock/services/st
   - `managementFee` se sigue guardando en la venta, pero es **informativo**: ya está
     contenido en `subtotal + iva`, no se suma. Es la porción del precio cobrado que
     corresponde al fee, con impuesto incluido.
+- La tarifa `porTipo` ("Precio por tipo") suma un % sobre `priceMember` **dentro del precio
+  de cada línea**, igual que el fee de proveedor, pero según el `drug_type`: patente
+  (`branded`) y genérico (`generic`) llevan cada uno el % que la farmacia capturó en
+  `posConfig` (`aumentoPatente`, `aumentoGenerico`).
+  - Solo se ofrece si la farmacia capturó **los dos** %: es una tarifa nueva y no debe
+    aparecerle a todas las farmacias (excepción a "sin capturar = encendido").
+  - Lo que no es patente ni genérico, un producto sin `priceMember` y las consultas van a
+    **precio de mostrador**; el carrito los marca "precio normal".
+  - Cobra el **recargo de tarjeta del 3%**, igual que la membresía
+    (`tarifaConRecargoTarjeta`).
+  - El ticket **no** lo menciona. La venta guarda `esPrecioPorTipo` y `aumentoPorTipo`
+    (informativo, ya contenido en `subtotal + iva`, con impuesto incluido como el fee), y
+    el detalle de venta del admin lo muestra.
 
 ---
 

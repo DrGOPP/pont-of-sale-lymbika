@@ -22,6 +22,8 @@ interface CheckoutDialogProps {
   total: number;
   tipoCambio: number;
   isMember?: boolean;
+  /** La tarifa cobra el 3% por tarjeta (membresía o "Precio por tipo"). */
+  conRecargoTarjeta?: boolean;
   /** Mercancía a precio de proveedor, antes del fee. */
   feeBase?: number;
   /** Management fee ya incluido en `total`. 0 cuando la tarifa no es de proveedor. */
@@ -47,6 +49,7 @@ export function CheckoutDialog({
   total,
   tipoCambio,
   isMember,
+  conRecargoTarjeta = false,
   feeBase = 0,
   managementFee = 0,
   allowUSD = true,
@@ -58,7 +61,7 @@ export function CheckoutDialog({
   const [nota, setNota] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
-  const charge = computeCharge(entries, total, !!isMember, tipoCambio);
+  const charge = computeCharge(entries, total, conRecargoTarjeta, tipoCambio);
   const { method, cardBase, transfeBase, cardSurcharge, effectiveTotal, receivedTotal } = charge;
 
   const canConfirm = entries.length > 0 && charge.isCovered;
@@ -104,6 +107,7 @@ export function CheckoutDialog({
 
         <MemberInfo
           isMember={!!isMember}
+          conRecargo={conRecargoTarjeta}
           method={method}
           subtotal={total}
           cardBase={cardBase}
@@ -118,7 +122,7 @@ export function CheckoutDialog({
           allowUSD={allowUSD}
           allowTarjeta={allowTarjeta}
           allowTransfe={allowTransfe}
-          isMember={!!isMember}
+          conRecargo={conRecargoTarjeta}
         />
 
         <NoteInput value={nota} onChange={setNota} />

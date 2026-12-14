@@ -145,7 +145,8 @@ export function entryToMXN(entry: CashEntry, tipoCambio: number): number {
 export function computeCharge(
   entries: CashEntry[],
   total: number,
-  isMember: boolean,
+  /** La tarifa cobra el recargo de tarjeta: membresía o "Precio por tipo" (`tarifaConRecargoTarjeta`). */
+  conRecargo: boolean,
   tipoCambio: number
 ): ChargeBreakdown {
   const sumOf = (currency: CashCurrency) =>
@@ -161,7 +162,7 @@ export function computeCharge(
 
   // El monto de la entrada `tarjeta` es lo que se cobra en la terminal, así que el
   // recargo se despeja hacia atrás: base = swipe / 1.03.
-  const cardBase = isMember ? cardSwipe / (1 + CARD_SURCHARGE_RATE) : cardSwipe;
+  const cardBase = conRecargo ? cardSwipe / (1 + CARD_SURCHARGE_RATE) : cardSwipe;
   const cardSurcharge = cardSwipe - cardBase;
 
   const hasCash = entries.some((e) => e.currency === "MXN" || e.currency === "USD");

@@ -5,7 +5,7 @@ import { saleDispensed, type StockLevel } from "@/api/posStock";
 import { avisoStockPendiente, flushPendingStock, runOrQueue } from "@/lib/pending-stock";
 import { printReceipt } from "@/lib/print-receipt";
 import { CARD_SURCHARGE_RATE } from "@/lib/checkout-math";
-import { itemImpuesto, type PriceMode } from "@/lib/pricing";
+import { itemImpuesto, tarifaConRecargoTarjeta, type PriceMode } from "@/lib/pricing";
 import type { IvaBreakdown } from "@/lib/tax";
 import { getUser } from "@/lib/auth";
 import { useCaja } from "@/lib/caja-context";
@@ -20,6 +20,8 @@ interface UseCheckoutParams {
   priceMode: PriceMode;
   ivaBreakdown: IvaBreakdown;
   managementFee: number;
+  /** Aumento de "Precio por tipo" contenido en `total`; 0 con cualquier otra tarifa. */
+  aumentoPorTipo: number;
   feeBase: number;
   getPrice: (item: CartItem) => number;
   /** `levels` = niveles reales que devolvió el servidor; ausente si el descuento quedó en la cola. */
@@ -36,6 +38,7 @@ export function useCheckout({
   priceMode,
   ivaBreakdown,
   managementFee,
+  aumentoPorTipo,
   feeBase,
   getPrice,
   onSaleComplete,
@@ -45,6 +48,8 @@ export function useCheckout({
   const { caja, refetchEfectivo } = useCaja();
   const membershipName = useMembershipName();
   const isMember = priceMode === "member";
+  // Membresía y "Precio por tipo" cobran el 3% por tarjeta; mostrador y proveedor no.
+  const conRecargo = tarifaConRecargoTarjeta(priceMode);
 
   async function handleConfirm(
     method: MetodoPago,
@@ -56,7 +61,7 @@ export function useCheckout({
     montoTransfe: number
   ) {
     const cardBase = montoTarjeta;
-    const cardSurcharge = isMember && cardBase > 0 ? cardBase * CARD_SURCHARGE_RATE : 0;
+    const cardSurcharge = conRecargo && cardBase > 0 ? cardBase * CARD_SURCHARGE_RATE : 0;
     const effectiveTotal = total + cardSurcharge;
     const cashNeeded = total - cardBase - montoTransfe;
     const noChangeMethod = method === "tarjeta" || method === "transfe";
@@ -97,6 +102,10 @@ export function useCheckout({
         esMembresia: isMember,
         esProveedor: priceMode === "proveedor",
         managementFee,
+        // El aumento no sale en el ticket; se guarda para verlo en el detalle de venta. Solo se
+        // manda en esas ventas: un backend sin estos campos rechaza la venta entera ("Invalid
+        // key"), y así una venta normal nunca depende de que el backend ya los tenga.
+        ...(priceMode === "porTipo" ? { esPrecioPorTipo: true, aumentoPorTipo } : {}),
         pharmacies: caja?.pharmacy?.documentId,
         venta: items.map((item) => {
           if (item.type === "product") {
