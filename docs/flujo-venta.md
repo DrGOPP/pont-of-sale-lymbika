@@ -79,13 +79,13 @@ El núcleo está en el backend: `backend-ecommerce/src/api/pos-stock/services/st
   pide más de lo que tiene su lote o la farmacia, la línea lo avisa en ámbar y al cobrar el
   servidor completa con otros lotes o sin lote.
 - Cada carrito tiene una **tarifa** (`priceMode`): `regular`, `member` (la membresía; su nombre comercial sale de
-  `site-config.membershipName` en Strapi), `proveedor` o `porTipo` ("Precio por tipo")
+  `site-config.membershipName` en Strapi), `proveedor` o una tarifa extra de la farmacia (`tarifa:<nombre>`)
   ([pricing.ts](../src/lib/pricing.ts)). Es un solo valor, así que los switches del panel
   no pueden quedar encendidos a la vez.
 - El precio de lista de la línea sale de esta prelación:
   1. `overridePrice` si el cajero editó el precio manualmente, si no
-  2. `priceMember` si la tarifa es `member` o `proveedor`, o si es `porTipo` y el producto
-     es patente o genérico con `priceMember` capturado, si no
+  2. `priceMember` si la tarifa es `member` o `proveedor`, o el `precioBase` de la tarifa
+     extra si alguna de sus reglas le aplica al producto y ese precio está capturado, si no
   3. `price` regular.
 
   Sobre ese precio de lista actúa después el impuesto de la línea (ver 4.1).
@@ -101,19 +101,33 @@ El núcleo está en el backend: `backend-ecommerce/src/api/pos-stock/services/st
   - `managementFee` se sigue guardando en la venta, pero es **informativo**: ya está
     contenido en `subtotal + iva`, no se suma. Es la porción del precio cobrado que
     corresponde al fee, con impuesto incluido.
-- La tarifa `porTipo` ("Precio por tipo") suma un % sobre `priceMember` **dentro del precio
-  de cada línea**, igual que el fee de proveedor, pero según el `drug_type`: patente
-  (`branded`) y genérico (`generic`) llevan cada uno el % que la farmacia capturó en
-  `posConfig` (`aumentoPatente`, `aumentoGenerico`).
-  - Solo se ofrece si la farmacia capturó **los dos** %: es una tarifa nueva y no debe
-    aparecerle a todas las farmacias (excepción a "sin capturar = encendido").
-  - Lo que no es patente ni genérico, un producto sin `priceMember` y las consultas van a
-    **precio de mostrador**; el carrito los marca "precio normal".
-  - Cobra el **recargo de tarjeta del 3%**, igual que la membresía
-    (`tarifaConRecargoTarjeta`).
-  - El ticket **no** lo menciona. La venta guarda `esPrecioPorTipo` y `aumentoPorTipo`
-    (informativo, ya contenido en `subtotal + iva`, con impuesto incluido como el fee), y
-    el detalle de venta del admin lo muestra.
+- Las **tarifas extra** se capturan por farmacia en Strapi (componente repetible
+  `pharmacy.tarifa`, ver [tarifas.ts](../src/lib/tarifas.ts)). Cada una cobra su `precioBase`
+  (`priceMember` o `price`) más el % de la regla que le aplica, **dentro del precio de cada
+  línea** como el fee de proveedor.
+  - Reglas: patente (`branded`) y genérico (`generic`) por `drug_type`, o una categoría. Si
+    un producto cae en dos, **gana la de categoría**.
+  - Sin regla que le aplique, sin el precio base capturado y las consultas van a **precio de
+    mostrador**; el carrito los marca "precio normal".
+  - Una tarifa por carrito, con un switch por tarifa. La "activa por defecto" (la primera
+    marcada) es con la que arranca cada carrito y a la que vuelve después de cobrar
+    (`Cart.priceMode = null`); apagarla a mano deja el carrito en mostrador.
+  - Una tarifa que **solo tiene reglas de categoría** muestra su switch únicamente si el
+    carrito trae un producto de alguna de esas categorías (`mostrarSwitchTarifa`). Si está
+    encendida se sigue viendo aunque se quite ese producto, para que el cajero pueda
+    apagarla. Por eso no conviene marcar "activa por defecto" una tarifa de solo categoría:
+    estaría encendida y visible en todos los carritos.
+  - `recargoTarjeta` decide si cobra el 3% por tarjeta, `mostrarEnTicket` si su nombre sale
+    en el ticket y `mostrarPorcentaje` (vacío = sí) si el cajero ve el % bajo el switch y en
+    cada línea; apagado, solo ve el nombre y el precio en verde. El detalle de venta del
+    admin muestra el monto del aumento siempre. La reimpresión desde el admin no lo imprime, porque la venta no guarda esa
+    opción.
+  - Se descarta lo que no se puede aplicar: una regla de categoría sin categoría, una tarifa
+    sin reglas o con nombre repetido (el carrito identifica la tarifa por nombre).
+  - La venta guarda `tarifaNombre` (congelado: renombrar la tarifa no reescribe el historial)
+    y `aumentoTarifa` (informativo, ya contenido en `subtotal + iva`, con impuesto incluido
+    como el fee). Las ventas de la tarifa fija anterior ("Precio por tipo") conservan
+    `esPrecioPorTipo` y `aumentoPorTipo`; `tarifaDeVenta` lee ambas versiones.
 
 ---
 

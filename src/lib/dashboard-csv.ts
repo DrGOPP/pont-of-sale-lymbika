@@ -5,6 +5,7 @@ import { feeSumaAlTotal } from "@/lib/tax";
 import type { CompraItemType, CompraType } from "@/types/compra";
 import type { ProductType } from "@/types/product";
 import type { VentaType } from "@/types/venta";
+import { tarifaDeVenta } from "@/lib/tarifas";
 
 /** Contexto para nombrar el archivo: refleja los filtros activos al descargar. */
 export interface CsvNaming {
@@ -34,7 +35,8 @@ const fecha = (iso: string) => new Date(iso).toLocaleString("es-MX");
 /**
  * Tarifa con la que se cotizó el ticket. Una sola columna y no dos banderas porque son
  * excluyentes por construcción: `PriceMode` es un valor, no varias banderas, así que
- * membresía, Precio de proveedor y Precio por tipo no pueden estar activos a la vez.
+ * membresía, Precio de proveedor y las tarifas extra no pueden estar activas a la vez. Una
+ * tarifa extra sale con el nombre que tenía al cobrar (`tarifaNombre`).
  *
  * Las ventas anteriores a estos campos no traen ninguno y caen en "Mostrador", que es la
  * lectura correcta: antes de que existiera la tarifa, todo se cobraba a precio de lista.
@@ -63,11 +65,12 @@ function feeEnPrecio(v: {
 }
 
 function tarifa(
-  v: { esProveedor?: boolean; esMembresia?: boolean; esPrecioPorTipo?: boolean },
+  v: { esProveedor?: boolean; esMembresia?: boolean } & Parameters<typeof tarifaDeVenta>[0],
   membershipName: string
 ): string {
   if (v.esProveedor) return "Proveedor";
-  if (v.esPrecioPorTipo) return "Precio R+C Farma";
+  const extra = tarifaDeVenta(v);
+  if (extra) return extra.nombre;
   if (v.esMembresia) return membershipName;
   return "Mostrador";
 }

@@ -71,3 +71,8 @@ export function textoSobreColor(hex: string): string {
 export function attr(valor: string): string {
   return valor.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 }
+
+/** Escapa texto capturado en Strapi (nombre de una tarifa) para el HTML de impresión. */
+export function escHtml(valor: string): string {
+  return valor.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}

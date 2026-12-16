@@ -8,12 +8,17 @@ export async function fetchCajaAbierta(pharmacyDocumentId?: string): Promise<Caj
   const hoy = new Date();
   hoy.setHours(0, 0, 0, 0);
   const fechaDesde = hoy.toISOString();
-  // La farmacia trae su configuración (tarifas, pagos) y su marca (color y logos, solo la url).
+  // La farmacia trae su configuración (tarifas, pagos), su marca (color y logos, solo la url)
+  // y sus tarifas extra.
   let url =
     `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/cajas-pos?filters[estado][$eq]=Abierta&filters[fecha][$gte]=${fechaDesde}&sort=fecha:desc&pagination[pageSize]=1` +
     `&populate[pharmacy][populate][posConfig]=true` +
     `&populate[pharmacy][populate][marca][populate][logo][fields][0]=url` +
-    `&populate[pharmacy][populate][marca][populate][logoTicket][fields][0]=url`;
+    `&populate[pharmacy][populate][marca][populate][logoTicket][fields][0]=url` +
+    // Tarifas extra con sus reglas; de la categoría basta el slug (el catálogo trae el mismo)
+    // y el nombre para el resumen del switch.
+    `&populate[pharmacy][populate][tarifas][populate][reglas][populate][categoria][fields][0]=slug` +
+    `&populate[pharmacy][populate][tarifas][populate][reglas][populate][categoria][fields][1]=categoryName`;
   if (pharmacyDocumentId) {
     url += `&filters[pharmacy][documentId][$eq]=${pharmacyDocumentId}`;
   }

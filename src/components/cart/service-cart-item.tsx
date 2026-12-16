@@ -27,7 +27,7 @@ export function ServiceCartItem({ item, priceMode, onUpdateQuantity, onRemoveIte
   const { serviceRate, quantity } = item;
   const displayPrice = itemUnitPrice(item, priceMode);
   const hasOverride = item.overridePrice !== undefined;
-  // En "Precio por tipo" la consulta va a su tarifa normal: no se resalta.
+  // Con una tarifa extra la consulta va a su precio normal: no se resalta.
   const specialPrice = itemHasSpecialPrice(item, priceMode);
 
   return (

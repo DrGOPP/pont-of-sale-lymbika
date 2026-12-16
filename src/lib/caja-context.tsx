@@ -73,7 +73,10 @@ export function CajaProvider({ children }: { children: React.ReactNode }) {
     result?.fecha ?? null,
   );
 
-  const posConfig = useMemo(() => resolvePosConfig(result?.pharmacy?.posConfig), [result?.pharmacy?.posConfig]);
+  const posConfig = useMemo(
+    () => resolvePosConfig(result?.pharmacy?.posConfig, result?.pharmacy?.tarifas),
+    [result?.pharmacy?.posConfig, result?.pharmacy?.tarifas]
+  );
   const marca = useMemo(() => resolveMarca(result?.pharmacy?.marca), [result?.pharmacy?.marca]);
 
   return (

@@ -14,32 +14,32 @@ import {
   itemHasSpecialPrice,
   itemImpuesto,
   itemUnitPrice,
-  type AumentosPorTipo,
   type ImpuestoLinea,
   type PriceMode,
 } from "@/lib/pricing";
 import { TaxChip } from "./tax-chip";
+import { esModoTarifa, type TarifaExtra } from "@/lib/tarifas";
 import { fmtMoney, fmtPct } from "@/lib/format";
 
 interface ProductCartItemProps {
   item: Extract<CartItemType, { type: "product" }>;
   priceMode: PriceMode;
-  aumentos?: AumentosPorTipo | null;
+  tarifa?: TarifaExtra | null;
   onUpdateQuantity: (itemKey: string, delta: number) => void;
   onRemoveItem: (itemKey: string) => void;
   onUpdatePrice: (itemKey: string, newPrice: number | undefined) => void;
   onUpdateImpuesto: (itemKey: string, impuesto: ImpuestoLinea | undefined) => void;
 }
 
-export function ProductCartItem({ item, priceMode, aumentos, onUpdateQuantity, onRemoveItem, onUpdatePrice, onUpdateImpuesto }: ProductCartItemProps) {
+export function ProductCartItem({ item, priceMode, tarifa, onUpdateQuantity, onRemoveItem, onUpdatePrice, onUpdateImpuesto }: ProductCartItemProps) {
   const key = cartItemKey(item);
   const { product, quantity } = item;
-  const displayPrice = itemUnitPrice(item, priceMode, aumentos);
+  const displayPrice = itemUnitPrice(item, priceMode, tarifa);
   const hasOverride = item.overridePrice !== undefined;
-  const specialPrice = itemHasSpecialPrice(item, priceMode, aumentos);
-  const feeAmount = itemFeeAmount(item, priceMode, aumentos);
-  const feeRate = itemFeeRate(item, priceMode, aumentos);
-  const esPorTipo = priceMode === "porTipo";
+  const specialPrice = itemHasSpecialPrice(item, priceMode, tarifa);
+  const feeAmount = itemFeeAmount(item, priceMode, tarifa);
+  const feeRate = itemFeeRate(item, priceMode, tarifa);
+  const esTarifaExtra = esModoTarifa(priceMode);
   const imageUrl = urlImagen(product.images?.[0]?.url, 128);
   const lot = item.selectedLot;
   const showCaducidad = lot?.expirationDate && lot.expirationDate < SENTINEL_EXPIRATION;
@@ -134,19 +134,21 @@ export function ProductCartItem({ item, priceMode, aumentos, onUpdateQuantity, o
           itemKey={key}
           onUpdateImpuesto={onUpdateImpuesto}
         />
-        {feeAmount > 0 && (
+        {/* Con "mostrar porcentaje" apagado en la tarifa, la línea solo muestra el precio (en
+            verde); el fee de proveedor se sigue mostrando como siempre. */}
+        {feeAmount > 0 && (!esTarifaExtra || tarifa?.mostrarPorcentaje) && (
           // El fee o el aumento ya están dentro del precio de arriba; esto solo explica de
           // dónde salen. Es para el cajero: el ticket no lo imprime.
           <span
-            className={`rounded-md border border-dashed px-1.5 text-xs ${esPorTipo ? "border-teal-300 text-teal-600" : "border-indigo-300 text-indigo-600"}`}
-            title={`Incluye ${esPorTipo ? "aumento de precio por tipo" : "management fee"} de ${fmtMoney(feeAmount * quantity)}`}
+            className={`rounded-md border border-dashed px-1.5 text-xs ${esTarifaExtra ? "border-teal-300 text-teal-600" : "border-indigo-300 text-indigo-600"}`}
+            title={`Incluye ${esTarifaExtra ? `aumento de ${tarifa?.nombre ?? "la tarifa"}` : "management fee"} de ${fmtMoney(feeAmount * quantity)}`}
           >
-            +{fmtPct(feeRate * 100)}{esPorTipo ? "" : " fee"}
+            +{fmtPct(feeRate * 100)}{esTarifaExtra ? "" : " fee"}
           </span>
         )}
-        {esPorTipo && !specialPrice && !hasOverride && (
-          // Sin drug_type (o sin priceMember) la tarifa no aplica: que el cajero vea por qué.
-          <span className="text-xs text-muted-foreground" title="Precio por tipo solo aplica a patente y genéricos">
+        {esTarifaExtra && !specialPrice && !hasOverride && (
+          // Ninguna regla de la tarifa le aplica (o falta su precio base): que el cajero vea por qué.
+          <span className="text-xs text-muted-foreground" title={`${tarifa?.nombre ?? "La tarifa"} no tiene regla para este producto`}>
             precio normal
           </span>
         )}

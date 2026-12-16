@@ -88,7 +88,7 @@ export interface VentaType {
   /** Base cubierta con tarjeta, sin recargo. */
   montoTarjeta?: number;
   montoTransferencia?: number;
-  /** Recargo de tarjeta (membresía o "Precio por tipo") cobrado en la terminal. Ausente en ventas previas al campo. */
+  /** Recargo de tarjeta (membresía o tarifa extra) cobrado en la terminal. Ausente en ventas previas al campo. */
   recargoTarjeta?: number;
   recibido: number;
   cambio: number;
@@ -101,10 +101,14 @@ export interface VentaType {
   esProveedor?: boolean;
   /** Management fee cobrado. `total` ya lo incluye. Ausente en ventas previas al campo. */
   managementFee?: number;
-  /** Tarifa "Precio por tipo" (patente/genérico sobre priceMember). */
+  /** Historial: tarifa fija "Precio por tipo", anterior a las tarifas extra. Ya no se escribe. */
   esPrecioPorTipo?: boolean;
-  /** Aumento de "Precio por tipo" cobrado; `total` ya lo incluye. No se imprime en el ticket. */
+  /** Historial: aumento de "Precio por tipo". Ya no se escribe. */
   aumentoPorTipo?: number | null;
+  /** Tarifa extra con la que se cobró, congelada al cobrar. */
+  tarifaNombre?: string | null;
+  /** Aumento de la tarifa extra cobrado; `total` ya lo incluye. */
+  aumentoTarifa?: number | string | null;
   venta: VentaItemType[];
   pharmacies?: PharmacyType[] | null;
 }
@@ -118,7 +122,7 @@ export interface VentaPayload {
   /** Base cubierta con tarjeta, sin recargo. */
   montoTarjeta?: number;
   montoTransferencia?: number;
-  /** Recargo de tarjeta (membresía o "Precio por tipo") cobrado en la terminal. `total` ya lo incluye. */
+  /** Recargo de tarjeta (membresía o tarifa extra) cobrado en la terminal. `total` ya lo incluye. */
   recargoTarjeta?: number;
   recibido: number;
   cambio: number;
@@ -131,9 +135,10 @@ export interface VentaPayload {
   esProveedor?: boolean;
   /** Management fee cobrado. `total` ya lo incluye. */
   managementFee?: number;
-  esPrecioPorTipo?: boolean;
-  /** Aumento de "Precio por tipo" cobrado. `total` ya lo incluye. */
-  aumentoPorTipo?: number;
+  /** Tarifa extra con la que se cobra (su nombre en Strapi). */
+  tarifaNombre?: string;
+  /** Aumento de la tarifa extra cobrado. `total` ya lo incluye. */
+  aumentoTarifa?: number;
   venta: VentaItem[];
   pharmacies?: string;
 }

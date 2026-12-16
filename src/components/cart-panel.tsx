@@ -18,7 +18,7 @@ import { useCartTotals } from "@/hooks/useCartTotals";
 import { useCheckout } from "@/hooks/useCheckout";
 import { MANAGEMENT_FEE_RATE, tarifaConRecargoTarjeta, type ImpuestoLinea, type PriceMode } from "@/lib/pricing";
 import { allowedPriceMode } from "@/lib/pos-config";
-import { fmtPct } from "@/lib/format";
+import { modoTarifa, mostrarSwitchTarifa, resumenReglas, tarifaDeModo } from "@/lib/tarifas";
 import type { MetodoPago } from "@/types/venta";
 
 interface CartPanelProps {
@@ -31,8 +31,9 @@ interface CartPanelProps {
   onUpdateImpuesto: (itemKey: string, impuesto: ImpuestoLinea | undefined) => void;
   onClear: () => void;
   onSaleComplete: (items: CartItemType[], levels?: StockLevel[]) => void;
-  priceMode: PriceMode;
-  onSetPriceMode: (mode: PriceMode) => void;
+  /** `null` = el carrito sigue la tarifa por defecto de la farmacia. */
+  priceMode: PriceMode | null;
+  onSetPriceMode: (mode: PriceMode | null) => void;
   isActive: boolean;
   onActivate: () => void;
   onClose?: () => void;
@@ -63,14 +64,15 @@ export function CartPanel({
   // Sin tipo de cambio (farmacia que no acepta dólares) se divide entre 1 y no se muestra USD.
   const tipoCambio = caja?.tipoCambio || 1;
   const priceMode = allowedPriceMode(savedPriceMode, posConfig);
-  const aumentos = posConfig.aumentosPorTipo;
+  // La tarifa extra del carrito, si es una; las funciones de precio la reciben ya resuelta.
+  const tarifa = tarifaDeModo(priceMode, posConfig.tarifas);
 
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [saleResult, setSaleResult] = useState<{ paymentMethod: MetodoPago; change: number; cardCharge: number } | null>(null);
   const [barcodeInput, setBarcodeInput] = useState("");
 
-  const { total, subtotal, iva, ahorro, getPrice, ivaBreakdown, managementFee, feeBase, aumentoPorTipo } =
-    useCartTotals(items, priceMode, aumentos);
+  const { total, subtotal, iva, ahorro, getPrice, ivaBreakdown, managementFee, feeBase, aumentoTarifa } =
+    useCartTotals(items, priceMode, tarifa);
 
   const { handleConfirm } = useCheckout({
     items,
@@ -80,7 +82,8 @@ export function CartPanel({
     priceMode,
     ivaBreakdown,
     managementFee,
-    aumentoPorTipo,
+    tarifa,
+    aumentoTarifa,
     feeBase,
     getPrice,
     onSaleComplete,
@@ -145,7 +148,7 @@ export function CartPanel({
                   key={cartItemKey(item)}
                   item={item}
                   priceMode={priceMode}
-                  aumentos={aumentos}
+                  tarifa={tarifa}
                   onUpdateQuantity={onUpdateQuantity}
                   onRemoveItem={onRemoveItem}
                   onUpdatePrice={onUpdatePrice}
@@ -186,24 +189,26 @@ export function CartPanel({
             </div>
           )}
 
-          {aumentos && (
-            <div className="flex items-center justify-between border-t px-4 py-3" onClick={(e) => e.stopPropagation()}>
-              <div className="flex items-center gap-2">
-                <Tags className="h-4 w-4 text-teal-500" />
-                <div>
-                  <span className="text-sm font-medium">Precio R+C Farma</span>
-                  {/* Para el cajero; el ticket no lo menciona. */}
-                  <p className="text-xs text-muted-foreground">
-                    Patente +{fmtPct(aumentos.patente)} · Genérico +{fmtPct(aumentos.generico)} 
-                  </p>
+          {/* Una por tarifa extra de la farmacia; encender una apaga las demás (y membresía
+              y proveedor), porque el carrito guarda un solo modo. El resumen es para el cajero.
+              Las de solo categoría aparecen cuando el carrito trae un producto de esa categoría. */}
+          {posConfig.tarifas
+            .filter((t) => mostrarSwitchTarifa(t, items, priceMode === modoTarifa(t)))
+            .map((t) => (
+              <div key={t.nombre} className="flex items-center justify-between border-t px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                <div className="flex min-w-0 items-center gap-2">
+                  <Tags className="h-4 w-4 shrink-0 text-teal-500" />
+                  <div className="min-w-0">
+                    <span className="text-sm font-medium">{t.nombre}</span>
+                    {t.mostrarPorcentaje && <p className="text-xs text-muted-foreground">{resumenReglas(t)}</p>}
+                  </div>
                 </div>
+                <Switch
+                  checked={priceMode === modoTarifa(t)}
+                  onCheckedChange={(v) => onSetPriceMode(v ? modoTarifa(t) : "regular")}
+                />
               </div>
-              <Switch
-                checked={priceMode === "porTipo"}
-                onCheckedChange={(v) => onSetPriceMode(v ? "porTipo" : "regular")}
-              />
-            </div>
-          )}
+            ))}
 
           <CartTotals
             subtotal={subtotal}
@@ -223,7 +228,7 @@ export function CartPanel({
         paymentMethod={saleResult?.paymentMethod ?? "efectivo"}
         change={saleResult?.change ?? 0}
         cardCharge={saleResult?.cardCharge ?? 0}
-        onClose={() => { setSaleResult(null); onSetPriceMode("regular"); onClear(); }}
+        onClose={() => { setSaleResult(null); onSetPriceMode(null); onClear(); }}
       />
 
       <CheckoutDialog
@@ -232,7 +237,7 @@ export function CartPanel({
         total={total}
         tipoCambio={tipoCambio}
         isMember={priceMode === "member"}
-        conRecargoTarjeta={tarifaConRecargoTarjeta(priceMode)}
+        conRecargoTarjeta={tarifaConRecargoTarjeta(priceMode, tarifa)}
         managementFee={managementFee}
         feeBase={feeBase}
         allowUSD={posConfig.pagoUSD}

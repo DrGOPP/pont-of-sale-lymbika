@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react";
 import { type DateRange } from "react-day-picker";
 import { BadgePercent, Building2, Download, Tags } from "lucide-react";
+import { tarifaDeVenta } from "@/lib/tarifas";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -174,7 +175,8 @@ export function SalesTable({ ventas, sucursalFija }: SalesTableProps) {
 
   function tarifa(v: VentaType): string {
     if (v.esProveedor) return "Proveedor";
-    if (v.esPrecioPorTipo) return "Precio por tipo";
+    const extra = tarifaDeVenta(v);
+    if (extra) return extra.nombre;
     if (v.esMembresia) return membershipName;
     return "Mostrador";
   }
@@ -334,10 +336,10 @@ export function SalesTable({ ventas, sucursalFija }: SalesTableProps) {
                             Proveedor
                           </Badge>
                         )}
-                        {venta.esPrecioPorTipo && (
+                        {tarifaDeVenta(venta) && (
                           <Badge className="gap-1 bg-teal-100 text-teal-700 hover:bg-teal-100 border-teal-200 font-normal text-xs px-1.5 py-0">
                             <Tags className="h-3 w-3" />
-                            Precio por tipo
+                            {tarifaDeVenta(venta)?.nombre}
                           </Badge>
                         )}
                       </div>

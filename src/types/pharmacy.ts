@@ -5,9 +5,22 @@ export interface PharmacyPosConfig {
   pagoUSD?: boolean | null;
   pagoTarjeta?: boolean | null;
   pagoTransferencia?: boolean | null;
-  /** % sobre `priceMember` de "Precio por tipo". Strapi manda los decimales como string o number. */
-  aumentoPatente?: number | string | null;
-  aumentoGenerico?: number | string | null;
+}
+
+/** Componente repetible `pharmacy.tarifa`: tarifa extra del POS. Ver `lib/tarifas.ts`. */
+export interface PharmacyTarifa {
+  nombre?: string | null;
+  precioBase?: "priceMember" | "price" | null;
+  activaPorDefecto?: boolean | null;
+  recargoTarjeta?: boolean | null;
+  mostrarEnTicket?: boolean | null;
+  mostrarPorcentaje?: boolean | null;
+  reglas?: {
+    grupo?: string | null;
+    categoria?: { slug?: string | null; categoryName?: string | null } | null;
+    /** Strapi manda los decimales como string o number. */
+    porcentaje?: number | string | null;
+  }[] | null;
 }
 
 /** Componente `pharmacy.marca`: apariencia del POS en esa farmacia. Ver `lib/marca.ts`. */
@@ -34,4 +47,6 @@ export interface PharmacyType {
   posConfig?: PharmacyPosConfig | null;
   /** Solo viene cuando la consulta lo pide con populate. */
   marca?: PharmacyMarca | null;
+  /** Solo viene cuando la consulta lo pide con populate. */
+  tarifas?: PharmacyTarifa[] | null;
 }

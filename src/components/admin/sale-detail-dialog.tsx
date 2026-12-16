@@ -32,6 +32,7 @@ import { ReturnDialog } from "@/components/admin/return-dialog";
 import { InvoiceFromSaleDialog } from "@/components/admin/invoice-from-sale-dialog";
 import { fmtMoney } from "@/lib/format";
 import { resolveMarca } from "@/lib/marca";
+import { tarifaDeVenta } from "@/lib/tarifas";
 import { permisoApi, usePermisos } from "@/lib/permisos-context";
 
 interface SaleDetailDialogProps {
@@ -81,8 +82,7 @@ export function SaleDetailDialog({ venta, open, onClose, onReturnComplete }: Sal
   // El recargo se lee del guardado (tasa vigente el día de la venta), no se re-deriva.
   const cardSurcharge = ventaCardSurcharge(venta);
   const managementFee = venta.managementFee ?? 0;
-  // Strapi manda los decimales como string en algunas respuestas: Number() antes de comparar.
-  const aumentoPorTipo = Number(venta.aumentoPorTipo ?? 0);
+  const tarifaExtra = tarifaDeVenta(venta);
   const cardBase =
     venta.metodoPago === "tarjeta" || venta.metodoPago === "mixto"
       ? ventaCardCharged(venta) - cardSurcharge
@@ -189,10 +189,10 @@ export function SaleDetailDialog({ venta, open, onClose, onReturnComplete }: Sal
                   <span className="text-sm font-medium">Venta a precio de proveedor</span>
                 </div>
               )}
-              {venta.esPrecioPorTipo && (
+              {tarifaExtra && (
                 <div className="col-span-2 flex items-center gap-2 rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-teal-700">
                   <Tags className="h-4 w-4 shrink-0" />
-                  <span className="text-sm font-medium">Venta con precio por tipo (patente / genérico)</span>
+                  <span className="text-sm font-medium">Venta con {tarifaExtra.nombre}</span>
                 </div>
               )}
               {venta.metodoPago === "mixto" && cardBase > 0 && (
@@ -309,11 +309,11 @@ export function SaleDetailDialog({ venta, open, onClose, onReturnComplete }: Sal
                 <span>{feeEsCargo ? "+" : ""}{fmtMoney(managementFee)}</span>
               </div>
             )}
-            {aumentoPorTipo > 0 && (
+            {tarifaExtra && tarifaExtra.aumento > 0 && (
               // Solo aquí: el ticket del cliente no lo menciona. Ya está dentro del total.
               <div className="flex justify-between text-teal-700">
-                <span>Incluye aumento de precio por tipo</span>
-                <span>{fmtMoney(aumentoPorTipo)}</span>
+                <span>Incluye aumento de {tarifaExtra.nombre}</span>
+                <span>{fmtMoney(tarifaExtra.aumento)}</span>
               </div>
             )}
             {cardSurcharge > 0 && (

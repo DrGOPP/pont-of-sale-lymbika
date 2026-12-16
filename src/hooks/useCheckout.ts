@@ -6,6 +6,7 @@ import { avisoStockPendiente, flushPendingStock, runOrQueue } from "@/lib/pendin
 import { printReceipt } from "@/lib/print-receipt";
 import { CARD_SURCHARGE_RATE } from "@/lib/checkout-math";
 import { itemImpuesto, tarifaConRecargoTarjeta, type PriceMode } from "@/lib/pricing";
+import type { TarifaExtra } from "@/lib/tarifas";
 import type { IvaBreakdown } from "@/lib/tax";
 import { getUser } from "@/lib/auth";
 import { useCaja } from "@/lib/caja-context";
@@ -20,8 +21,10 @@ interface UseCheckoutParams {
   priceMode: PriceMode;
   ivaBreakdown: IvaBreakdown;
   managementFee: number;
-  /** Aumento de "Precio por tipo" contenido en `total`; 0 con cualquier otra tarifa. */
-  aumentoPorTipo: number;
+  /** Tarifa extra del carrito, ya resuelta; `null` con mostrador, membresía o proveedor. */
+  tarifa: TarifaExtra | null;
+  /** Aumento de la tarifa extra contenido en `total`; 0 con cualquier otra tarifa. */
+  aumentoTarifa: number;
   feeBase: number;
   getPrice: (item: CartItem) => number;
   /** `levels` = niveles reales que devolvió el servidor; ausente si el descuento quedó en la cola. */
@@ -38,7 +41,8 @@ export function useCheckout({
   priceMode,
   ivaBreakdown,
   managementFee,
-  aumentoPorTipo,
+  tarifa,
+  aumentoTarifa,
   feeBase,
   getPrice,
   onSaleComplete,
@@ -48,8 +52,8 @@ export function useCheckout({
   const { caja, refetchEfectivo, marca } = useCaja();
   const membershipName = useMembershipName();
   const isMember = priceMode === "member";
-  // Membresía y "Precio por tipo" cobran el 3% por tarjeta; mostrador y proveedor no.
-  const conRecargo = tarifaConRecargoTarjeta(priceMode);
+  // La membresía cobra el 3% por tarjeta; una tarifa extra, si así se configuró.
+  const conRecargo = tarifaConRecargoTarjeta(priceMode, tarifa);
 
   async function handleConfirm(
     method: MetodoPago,
@@ -102,10 +106,10 @@ export function useCheckout({
         esMembresia: isMember,
         esProveedor: priceMode === "proveedor",
         managementFee,
-        // El aumento no sale en el ticket; se guarda para verlo en el detalle de venta. Solo se
-        // manda en esas ventas: un backend sin estos campos rechaza la venta entera ("Invalid
-        // key"), y así una venta normal nunca depende de que el backend ya los tenga.
-        ...(priceMode === "porTipo" ? { esPrecioPorTipo: true, aumentoPorTipo } : {}),
+        // El nombre se congela: si mañana renombran o borran la tarifa en Strapi, el historial
+        // sigue diciendo con qué se cobró. Solo se manda en esas ventas, para que una venta
+        // normal nunca dependa de que el backend tenga los campos.
+        ...(tarifa ? { tarifaNombre: tarifa.nombre, aumentoTarifa } : {}),
         pharmacies: caja?.pharmacy?.documentId,
         venta: items.map((item) => {
           if (item.type === "product") {
@@ -178,6 +182,8 @@ export function useCheckout({
       operador,
       pharmacyName: caja?.pharmacy?.nombre,
       logoUrl: marca.logoTicketUrl,
+      // Cada tarifa decide en Strapi si su nombre sale en el ticket.
+      tarifaNombre: tarifa?.mostrarEnTicket ? tarifa.nombre : undefined,
       items: items.map((item, i) => ({
         productName: item.type === "product" ? item.product.productName : item.serviceRate.medical_service?.name ?? "",
         quantity: item.quantity,

@@ -45,8 +45,11 @@ export type GridItem =
 export type Cart = {
   id: number;
   items: CartItem[];
-  /** Tarifa del carrito. Excluyente por construcción: ver PriceMode. */
-  priceMode: PriceMode;
+  /**
+   * Tarifa del carrito. Excluyente por construcción: ver PriceMode. `null` = no se eligió y
+   * sigue la tarifa por defecto de la farmacia (`allowedPriceMode` en lib/pos-config.ts).
+   */
+  priceMode: PriceMode | null;
 };
 
 export type ProductType = {

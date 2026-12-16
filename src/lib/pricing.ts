@@ -1,4 +1,5 @@
 import type { CartItem, ProductType } from "@/types/product";
+import { aumentoDeTarifa, esModoTarifa, type TarifaExtra } from "@/lib/tarifas";
 
 /**
  * Tarifa con la que se cotiza un carrito. Es un solo valor y no tres banderas, así que
@@ -7,21 +8,12 @@ import type { CartItem, ProductType } from "@/types/product";
  * `proveedor` cotiza con `priceMember` porque todavía no existe `priceProveedor` en el
  * backend; el día que exista, solo cambia `productUnitPrice`.
  *
- * `porTipo` ("Precio por tipo") también parte de `priceMember`, con un aumento según el
- * `drug_type`: patente y genérico llevan cada uno su % (los captura la farmacia en
- * `posConfig`). Lo que no es patente ni genérico, y las consultas, se cobran a precio de
- * mostrador: la tarifa no les aplica.
+ * `tarifa:<nombre>` es una tarifa extra de la farmacia (ver lib/tarifas.ts): su precio base
+ * más el % de la regla que le aplica a cada producto. Lo que no cae en ninguna regla y las
+ * consultas se cobran a precio de mostrador. Las funciones de aquí reciben esa tarifa ya
+ * resuelta (`tarifa`); con otro modo se ignora.
  */
-export type PriceMode = "regular" | "member" | "proveedor" | "porTipo";
-
-/**
- * Aumentos de "Precio por tipo" en por ciento (`15` = 15%), tal como se capturan en la
- * farmacia. `null` cuando la farmacia no ofrece la tarifa.
- */
-export interface AumentosPorTipo {
-  patente: number;
-  generico: number;
-}
+export type PriceMode = "regular" | "member" | "proveedor" | `tarifa:${string}`;
 
 /**
  * Management fee de la tarifa de proveedor. Va **dentro del precio de cada línea**, no
@@ -32,26 +24,15 @@ export interface AumentosPorTipo {
  */
 export const MANAGEMENT_FEE_RATE = 0.1;
 
-/**
- * Aumento (fracción: 0.15 = 15%) que "Precio por tipo" le da a un producto, o `null` si la
- * tarifa no le aplica y va a precio de mostrador: sin `drug_type`, sin `priceMember` (no hay
- * de dónde partir; cobrar el aumento sobre 0 lo regalaría) o farmacia sin aumentos.
- */
-export function aumentoPorTipo(product: ProductType, aumentos: AumentosPorTipo | null | undefined): number | null {
-  if (!aumentos || product.priceMember == null) return null;
-  if (product.drug_type === "branded") return aumentos.patente / 100;
-  if (product.drug_type === "generic") return aumentos.generico / 100;
-  return null;
-}
-
 /** Precio de lista del producto en la tarifa, antes del fee o del aumento. */
 export function productUnitPrice(
   product: ProductType,
   mode: PriceMode,
-  aumentos?: AumentosPorTipo | null
+  tarifa?: TarifaExtra | null
 ): number {
-  if (mode === "porTipo") {
-    return (aumentoPorTipo(product, aumentos) === null ? product.price : product.priceMember) ?? 0;
+  if (esModoTarifa(mode)) {
+    // Sin regla que le aplique, el producto va a precio de mostrador.
+    return (tarifa && aumentoDeTarifa(product, tarifa) !== null ? product[tarifa.precioBase] : product.price) ?? 0;
   }
   return (mode === "regular" ? product.price : product.priceMember) ?? 0;
 }
@@ -76,24 +57,24 @@ export function servicePriceConImpuesto(price: number): number {
 }
 
 /** Precio de lista de la línea, antes del fee: tarifa del producto o del servicio. */
-function listPrice(item: CartItem, mode: PriceMode, aumentos?: AumentosPorTipo | null): number {
+function listPrice(item: CartItem, mode: PriceMode, tarifa?: TarifaExtra | null): number {
   if (item.type === "service") return item.serviceRate.price;
-  return productUnitPrice(item.product, mode, aumentos);
+  return productUnitPrice(item.product, mode, tarifa);
 }
 
 /**
  * Tasa que la tarifa le suma **dentro** del precio de la línea (fracción). El fee de
- * proveedor aplica a productos y servicios por igual; el aumento de "Precio por tipo" solo a
- * productos patente o genéricos. 0 = la línea va a su precio de lista.
+ * proveedor aplica a productos y servicios por igual; el aumento de una tarifa extra solo a
+ * los productos que caen en una de sus reglas. 0 = la línea va a su precio de lista.
  */
-export function itemFeeRate(item: CartItem, mode: PriceMode, aumentos?: AumentosPorTipo | null): number {
+export function itemFeeRate(item: CartItem, mode: PriceMode, tarifa?: TarifaExtra | null): number {
   if (mode === "proveedor") return MANAGEMENT_FEE_RATE;
-  if (mode === "porTipo" && item.type === "product") return aumentoPorTipo(item.product, aumentos) ?? 0;
+  if (esModoTarifa(mode) && item.type === "product") return aumentoDeTarifa(item.product, tarifa) ?? 0;
   return 0;
 }
 
-function withFee(amount: number, item: CartItem, mode: PriceMode, aumentos?: AumentosPorTipo | null): number {
-  return amount * (1 + itemFeeRate(item, mode, aumentos));
+function withFee(amount: number, item: CartItem, mode: PriceMode, tarifa?: TarifaExtra | null): number {
+  return amount * (1 + itemFeeRate(item, mode, tarifa));
 }
 
 /**
@@ -103,11 +84,11 @@ function withFee(amount: number, item: CartItem, mode: PriceMode, aumentos?: Aum
  * así que el precio de lista ya *es* la base: no hay nada que despejar. La única excepción
  * es el precio tecleado a mano, que es lo que paga el cliente y por eso se extrae de ahí.
  */
-export function itemNetPrice(item: CartItem, mode: PriceMode, aumentos?: AumentosPorTipo | null): number {
+export function itemNetPrice(item: CartItem, mode: PriceMode, tarifa?: TarifaExtra | null): number {
   if (item.overridePrice !== undefined) {
     return item.overridePrice / (1 + taxRate(itemImpuesto(item)));
   }
-  return withFee(listPrice(item, mode, aumentos), item, mode, aumentos);
+  return withFee(listPrice(item, mode, tarifa), item, mode, tarifa);
 }
 
 /**
@@ -116,21 +97,21 @@ export function itemNetPrice(item: CartItem, mode: PriceMode, aumentos?: Aumento
  *
  * Corregir la tasa con el chip mueve el total, porque mueve lo que se le suma a la base.
  */
-export function itemUnitPrice(item: CartItem, mode: PriceMode, aumentos?: AumentosPorTipo | null): number {
+export function itemUnitPrice(item: CartItem, mode: PriceMode, tarifa?: TarifaExtra | null): number {
   // El precio tecleado a mano es final: no se le agrega el fee ni el impuesto.
   if (item.overridePrice !== undefined) return item.overridePrice;
-  return withFee(listPrice(item, mode, aumentos), item, mode, aumentos) * (1 + taxRate(itemImpuesto(item)));
+  return withFee(listPrice(item, mode, tarifa), item, mode, tarifa) * (1 + taxRate(itemImpuesto(item)));
 }
 
 /**
  * Porción del precio unitario de la línea que corresponde al management fee de proveedor o
- * al aumento de "Precio por tipo". Es informativa: ya está dentro de `itemUnitPrice`, no se
+ * al aumento de una tarifa extra. Es informativa: ya está dentro de `itemUnitPrice`, no se
  * suma aparte.
  */
-export function itemFeeAmount(item: CartItem, mode: PriceMode, aumentos?: AumentosPorTipo | null): number {
-  const rate = itemFeeRate(item, mode, aumentos);
+export function itemFeeAmount(item: CartItem, mode: PriceMode, tarifa?: TarifaExtra | null): number {
+  const rate = itemFeeRate(item, mode, tarifa);
   if (rate === 0 || item.overridePrice !== undefined) return 0;
-  const cobrado = itemUnitPrice(item, mode, aumentos);
+  const cobrado = itemUnitPrice(item, mode, tarifa);
   return cobrado - cobrado / (1 + rate);
 }
 
@@ -140,17 +121,21 @@ export function isSpecialPrice(mode: PriceMode): boolean {
 }
 
 /**
- * Lo mismo, por línea: en "Precio por tipo" solo se resaltan las que de verdad llevan la
- * tarifa; una jeringa o una consulta siguen a precio de mostrador.
+ * Lo mismo, por línea: en una tarifa extra solo se resaltan las que de verdad la llevan; una
+ * jeringa sin regla o una consulta siguen a precio de mostrador.
  */
-export function itemHasSpecialPrice(item: CartItem, mode: PriceMode, aumentos?: AumentosPorTipo | null): boolean {
-  if (mode === "porTipo") return item.type === "product" && aumentoPorTipo(item.product, aumentos) !== null;
+export function itemHasSpecialPrice(item: CartItem, mode: PriceMode, tarifa?: TarifaExtra | null): boolean {
+  if (esModoTarifa(mode)) return item.type === "product" && aumentoDeTarifa(item.product, tarifa) !== null;
   return isSpecialPrice(mode);
 }
 
-/** Tarifas que cobran el recargo de tarjeta (3%). Mostrador y proveedor no lo llevan. */
-export function tarifaConRecargoTarjeta(mode: PriceMode): boolean {
-  return mode === "member" || mode === "porTipo";
+/**
+ * La tarifa cobra el recargo de tarjeta (3%): la membresía siempre, una tarifa extra si así
+ * se configuró en Strapi. Mostrador y proveedor no lo llevan.
+ */
+export function tarifaConRecargoTarjeta(mode: PriceMode, tarifa?: TarifaExtra | null): boolean {
+  if (mode === "member") return true;
+  return esModoTarifa(mode) && !!tarifa?.recargoTarjeta;
 }
 
 /**

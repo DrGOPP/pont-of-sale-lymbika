@@ -1,7 +1,7 @@
 import { impuestoLabel } from "@/lib/pricing";
 import { feeSumaAlTotal, type IvaBreakdown } from "@/lib/tax";
 import { fmtMoney } from "@/lib/format";
-import { LOGO_TICKET_DEFAULT, attr } from "@/lib/marca";
+import { LOGO_TICKET_DEFAULT, attr, escHtml } from "@/lib/marca";
 
 export interface ReceiptItem {
   productName: string;
@@ -42,6 +42,8 @@ interface ReceiptData {
   pharmacyName?: string;
   /** Logo de la farmacia para la térmica (`marca.logoTicketUrl`); sin él, el de Lymbika. */
   logoUrl?: string;
+  /** Nombre de la tarifa extra, solo si la tarifa tiene "mostrar en ticket". */
+  tarifaNombre?: string;
   isMember?: boolean;
   /** Nombre comercial de la membresía (`useMembershipName`). */
   membershipName: string;
@@ -288,6 +290,7 @@ export function buildReceiptHtml(data: ReceiptData): string {
         })()}
         ${isMember ? `<div class="row member-note"><span>&#9733; Precio ${membershipName}</span></div>` : ""}
         ${managementFee > 0 ? `<div class="row member-note"><span>&#9670; Precio de proveedor</span></div>` : ""}
+        ${data.tarifaNombre ? `<div class="row member-note"><span>&#9670; ${escHtml(data.tarifaNombre)}</span></div>` : ""}
         ${feeEsCargo ? `<div class="row"><span>Management fee</span><span>+${fmtMoney(managementFee)}</span></div>` : ""}
         ${surchargeCents > 0 ? `<div class="row"><span>Cargo tarjeta (3%)</span><span>+${fmtMoney(surchargeCents / 100)}</span></div>` : ""}
         <div class="row total">

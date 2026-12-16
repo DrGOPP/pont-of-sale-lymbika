@@ -4,15 +4,15 @@ import {
   itemImpuesto,
   itemNetPrice,
   itemUnitPrice,
-  type AumentosPorTipo,
   type PriceMode,
 } from "@/lib/pricing";
+import { esModoTarifa, type TarifaExtra } from "@/lib/tarifas";
 import { computeIvaBreakdown } from "@/lib/tax";
 
-/** `aumentos`: los de "Precio por tipo" de la farmacia (`posConfig`); sin ellos esa tarifa no sube nada. */
-export function useCartTotals(items: CartItem[], mode: PriceMode, aumentos?: AumentosPorTipo | null) {
+/** `tarifa`: la tarifa extra del carrito, ya resuelta (`tarifaDeModo`); `null` con otro modo. */
+export function useCartTotals(items: CartItem[], mode: PriceMode, tarifa?: TarifaExtra | null) {
   function getPrice(item: CartItem): number {
-    return itemUnitPrice(item, mode, aumentos);
+    return itemUnitPrice(item, mode, tarifa);
   }
 
   // La base sin impuesto es el invariante de la línea; el bruto es esa base con la tasa
@@ -21,7 +21,7 @@ export function useCartTotals(items: CartItem[], mode: PriceMode, aumentos?: Aum
   // para no acumular deriva de redondeo con cantidades grandes.
   const taxableLines = items.map((item) => ({
     impuesto: itemImpuesto(item),
-    net: itemNetPrice(item, mode, aumentos) * item.quantity,
+    net: itemNetPrice(item, mode, tarifa) * item.quantity,
     gross: getPrice(item) * item.quantity,
   }));
 
@@ -35,12 +35,12 @@ export function useCartTotals(items: CartItem[], mode: PriceMode, aumentos?: Aum
 
   // Fee contenido en el total, solo para mostrarlo y guardarlo. NO se suma: ya está dentro
   // de cada línea. `feeBase` es la mercancía a precio de proveedor antes del fee.
-  // En "Precio por tipo" la misma cuenta da el aumento, que se guarda en su propio campo
-  // (`aumentoPorTipo`) para no mezclarlo en los reportes con el fee de proveedor.
+  // En una tarifa extra la misma cuenta da el aumento, que se guarda en su propio campo
+  // (`aumentoTarifa`) para no mezclarlo en los reportes con el fee de proveedor.
   const feeTotal =
-    Math.round(items.reduce((sum, i) => sum + itemFeeAmount(i, mode, aumentos) * i.quantity, 0) * 100) / 100;
+    Math.round(items.reduce((sum, i) => sum + itemFeeAmount(i, mode, tarifa) * i.quantity, 0) * 100) / 100;
   const managementFee = mode === "proveedor" ? feeTotal : 0;
-  const aumentoPorTipo = mode === "porTipo" ? feeTotal : 0;
+  const aumentoTarifa = esModoTarifa(mode) && tarifa ? feeTotal : 0;
   const feeBase = Math.round((total - managementFee) * 100) / 100;
 
   const totalRegular = items.reduce((sum, item) => {
@@ -49,5 +49,5 @@ export function useCartTotals(items: CartItem[], mode: PriceMode, aumentos?: Aum
   }, 0);
   const ahorro = mode === "member" ? totalRegular - total : 0;
 
-  return { total, subtotal, iva, ahorro, getPrice, ivaBreakdown, feeBase, managementFee, aumentoPorTipo };
+  return { total, subtotal, iva, ahorro, getPrice, ivaBreakdown, feeBase, managementFee, aumentoTarifa };
 }

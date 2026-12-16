@@ -35,7 +35,7 @@ function readPersisted(): PersistedCarts | null {
 export function useMultiCart(
   setProducts: React.Dispatch<React.SetStateAction<ProductType[]>>
 ) {
-  const [carts, setCarts] = useState<Cart[]>([{ id: 1, items: [], priceMode: "regular" }]);
+  const [carts, setCarts] = useState<Cart[]>([{ id: 1, items: [], priceMode: null }]);
   const [nextCartId, setNextCartId] = useState(2);
   const [activeCartId, setActiveCartId] = useState(1);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -159,9 +159,10 @@ export function useMultiCart(
     );
   }
 
-  // Un switch en `on` define la tarifa; apagarlo vuelve a mostrador. Al encender uno el
-  // otro queda apagado solo, porque el carrito guarda una tarifa y no dos banderas.
-  function setPriceModeOf(cartId: number, mode: PriceMode) {
+  // Un switch en `on` define la tarifa; apagarlo vuelve a mostrador. Al encender uno los
+  // demás quedan apagados solos, porque el carrito guarda una tarifa y no varias banderas.
+  // `null` = volver a la tarifa por defecto de la farmacia (después de cobrar).
+  function setPriceModeOf(cartId: number, mode: PriceMode | null) {
     setCarts((prev) =>
       prev.map((cart) => cart.id !== cartId ? cart : { ...cart, priceMode: mode })
     );
@@ -170,7 +171,7 @@ export function useMultiCart(
   function addCart() {
     if (carts.length >= MAX_CARTS) return;
     const id = nextCartId;
-    setCarts((prev) => [...prev, { id, items: [], priceMode: "regular" }]);
+    setCarts((prev) => [...prev, { id, items: [], priceMode: null }]);
     setNextCartId(id + 1);
     setActiveCartId(id);
     if (carts.length + 1 === MAX_CARTS) setSidebarOpen(false);

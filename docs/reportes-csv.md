@@ -252,7 +252,7 @@ archivos.
 | **Mostrador** | Precio de lista. Es la venta normal. | Ninguno. |
 | **Lymbika+** | Precio preferente de socio. | Si paga con tarjeta, **3 %** de recargo en la terminal. |
 | **Proveedor** | Precio de proveedor **con el management fee del 10 % ya dentro**. | Ninguno al final del ticket. |
-| **Precio por tipo** | Precio de proveedor **más un % según el tipo**: patente y genérico llevan cada uno el % que capturó la farmacia (p. ej. +1 % y +15 %). Lo demás y las consultas, a precio de lista. | Si paga con tarjeta, **3 %** de recargo en la terminal. |
+| **Tarifa extra** (sale con su nombre, p. ej. *R+C Farma*) | Precio base de la tarifa (normalmente el de proveedor) **más el % de su regla**: patente, genérico o una categoría. Lo que no tiene regla y las consultas, a precio de lista. Las ventas de la tarifa fija anterior salen como *Precio R+C Farma*. | Si la tarifa lo tiene configurado, **3 %** de recargo por tarjeta. |
 
 Las ventas anteriores a que existieran estas tarifas aparecen como **Mostrador**, que es la
 lectura correcta: en ese entonces todo se cobraba a precio de lista.
