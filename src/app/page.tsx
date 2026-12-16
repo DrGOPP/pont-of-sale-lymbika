@@ -110,6 +110,30 @@ export default function Home() {
     if (next === "consultas") setDrugType("todos");
   }
 
+  // Cuántos filtros del grid no están como al abrir el POS. Los cajeros reportaban "no salen
+  // productos" cuando era una combinación de filtros olvidada; el botón "Quitar filtros" sale
+  // con este número para que se note que hay algo puesto.
+  const filtrosActivos = [
+    search.trim() !== "",
+    barcode.trim() !== "",
+    selectedCategory !== "todos",
+    drugType !== "todos",
+    !soloConStock,
+    productSort.field !== SIN_ORDEN,
+    serviceSort.field !== SIN_ORDEN,
+  ].filter(Boolean).length;
+
+  /** Regresa el grid a como arranca: sin búsqueda ni categoría, Todos, "Con stock" y Mezclado. */
+  function quitarFiltros() {
+    setSearch("");
+    setBarcode("");
+    setSelectedCategory("todos");
+    setDrugType("todos");
+    setSoloConStock(true);
+    setProductSort(DEFAULT_SORT);
+    setServiceSort(DEFAULT_SORT);
+  }
+
   const {
     carts, activeCartId, setActiveCartId,
     sidebarOpen, setSidebarOpen, sidebarWidth,
@@ -317,6 +341,8 @@ export default function Home() {
           onDrugTypeChange={cambiarDrugType}
           soloConStock={soloConStock}
           onSoloConStockChange={setSoloConStock}
+          filtrosActivos={filtrosActivos}
+          onQuitarFiltros={quitarFiltros}
           ocultosSinStock={ocultosSinStock}
           onItemClick={handleItemClick}
           productSort={productSort}

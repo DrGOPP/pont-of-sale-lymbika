@@ -8,6 +8,8 @@ import { ProductGrid } from "@/components/product-grid";
 import { SortMenu } from "@/components/sort-menu";
 import { Stethoscope } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
+import { Button } from "@/components/ui/button";
+import { RotateCcw } from "lucide-react";
 import {
   gridMode,
   PRODUCT_SORT_OPTIONS,
@@ -47,6 +49,9 @@ interface ProductSidebarProps {
   onSoloConStockChange: (value: boolean) => void;
   /** Productos que la búsqueda encontró pero "Con stock" dejó fuera. */
   ocultosSinStock: number;
+  /** Filtros que no están como al abrir el POS; con 0 no sale "Quitar filtros". */
+  filtrosActivos: number;
+  onQuitarFiltros: () => void;
   onItemClick: (item: GridItem) => void;
   productSort: SortState;
   onProductSortChange: (next: SortState) => void;
@@ -72,6 +77,8 @@ export function ProductSidebar({
   soloConStock,
   onSoloConStockChange,
   ocultosSinStock,
+  filtrosActivos,
+  onQuitarFiltros,
   onItemClick,
   productSort,
   onProductSortChange,
@@ -191,6 +198,20 @@ export function ProductSidebar({
                   onChange={onServiceSortChange}
                   icon={<Stethoscope className="h-3.5 w-3.5" />}
                 />
+              )}
+              {/* Al final de los controles y solo si hay algo puesto: regresa el grid a como
+                  arranca. El número avisa que hay filtros aunque no estén a la vista. */}
+              {filtrosActivos > 0 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={onQuitarFiltros}
+                  className="h-7 gap-1.5 px-2 text-xs font-normal text-primary hover:text-primary"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Quitar filtros
+                  <span className="rounded-full bg-primary/10 px-1.5 tabular-nums">{filtrosActivos}</span>
+                </Button>
               )}
             </>
           }
