@@ -49,4 +49,9 @@ export interface PharmacyType {
   marca?: PharmacyMarca | null;
   /** Solo viene cuando la consulta lo pide con populate. */
   tarifas?: PharmacyTarifa[] | null;
+  /**
+   * Consultas (service-rate) que cobra esta farmacia. Vacío = todas. Solo viene cuando la
+   * consulta lo pide con populate.
+   */
+  consultas?: { documentId: string }[] | null;
 }

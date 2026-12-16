@@ -43,7 +43,7 @@ export default function Home() {
   const router = useRouter();
   const {
     caja, loading: loadingCaja, refetch: refetchCaja, pharmacyId, setPharmacyId, cierreResumen,
-    cambiandoFarmacia, setCambiandoFarmacia,
+    cambiandoFarmacia, setCambiandoFarmacia, consultasFarmacia,
   } = useCaja();
 
   // El catálogo trae el stock y los lotes de la farmacia de la caja.
@@ -66,7 +66,12 @@ export default function Home() {
     });
   }, []);
   const { result: categories } = useGetCategories();
-  const { result: serviceRates } = useGetServiceRates();
+  const { result: todasLasConsultas } = useGetServiceRates();
+  // Solo las consultas que cobra la farmacia de la caja; sin ninguna asignada, todas.
+  const serviceRates = useMemo(
+    () => (consultasFarmacia ? todasLasConsultas.filter((sr) => consultasFarmacia.has(sr.documentId)) : todasLasConsultas),
+    [todasLasConsultas, consultasFarmacia]
+  );
   const [products, setProducts] = useState<ProductType[]>([]);
 
   useEffect(() => { setProducts(fetchedProducts); }, [fetchedProducts]);

@@ -24,6 +24,11 @@ interface CajaContextType {
   /** Color y logos de la farmacia de la caja abierta (la de Lymbika sin caja). */
   marca: Marca;
   /**
+   * Consultas que cobra la farmacia de la caja abierta (documentId de service-rate). `null` =
+   * todas: la farmacia no tiene ninguna asignada (Lymbika) o no hay caja.
+   */
+  consultasFarmacia: Set<string> | null;
+  /**
    * El operador pidió elegir otra sucursal con una caja ya abierta (botón del navbar).
    * Sin esto el POS siempre entra a la farmacia guardada en la computadora.
    */
@@ -43,6 +48,7 @@ const CajaContext = createContext<CajaContextType>({
   setCierreResumen: () => {},
   posConfig: DEFAULT_POS_CONFIG,
   marca: DEFAULT_MARCA,
+  consultasFarmacia: null,
   cambiandoFarmacia: false,
   setCambiandoFarmacia: () => {},
 });
@@ -78,9 +84,15 @@ export function CajaProvider({ children }: { children: React.ReactNode }) {
     [result?.pharmacy?.posConfig, result?.pharmacy?.tarifas]
   );
   const marca = useMemo(() => resolveMarca(result?.pharmacy?.marca), [result?.pharmacy?.marca]);
+  // Si la farmacia tiene consultas asignadas solo se cobran esas; sin ninguna, todas. Así la
+  // farmacia principal no tiene que relacionarse con cada consulta.
+  const consultasFarmacia = useMemo(() => {
+    const ids = (result?.pharmacy?.consultas ?? []).map((c) => c.documentId).filter(Boolean);
+    return ids.length > 0 ? new Set(ids) : null;
+  }, [result?.pharmacy?.consultas]);
 
   return (
-    <CajaContext.Provider value={{ caja: result, loading, refetch, efectivo, refetchEfectivo, pharmacyId, setPharmacyId, cierreResumen, setCierreResumen, posConfig, marca, cambiandoFarmacia, setCambiandoFarmacia }}>
+    <CajaContext.Provider value={{ caja: result, loading, refetch, efectivo, refetchEfectivo, pharmacyId, setPharmacyId, cierreResumen, setCierreResumen, posConfig, marca, consultasFarmacia, cambiandoFarmacia, setCambiandoFarmacia }}>
       {children}
     </CajaContext.Provider>
   );
