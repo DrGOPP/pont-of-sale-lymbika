@@ -33,6 +33,12 @@ export const PERMISO_VER_TODAS_SUCURSALES = "api::pos-admin.pos-admin.verTodasSu
  */
 export const PERMISO_EXPORTAR_CSV = "api::pos-admin.pos-admin.exportarCSV";
 
+/**
+ * Casilla Pos-admin → editarPrecio: puede teclear el precio de una línea en el carrito (en la
+ * práctica, hacer descuentos). La venta registra esas líneas con `precioManual` y `precioLista`.
+ */
+export const PERMISO_EDITAR_PRECIO = "api::pos-admin.pos-admin.editarPrecio";
+
 /** Acción de Users & Permissions de un content type: permisoApi("venta-pos", "update"). */
 export const permisoApi = (contentType: string, accion: string) => `api::${contentType}.${contentType}.${accion}`;
 

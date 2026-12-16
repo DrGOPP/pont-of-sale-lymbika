@@ -78,6 +78,11 @@ export function SaleDetailDialog({ venta, open, onClose, onReturnComplete }: Sal
   // gravada, lo cual nunca fue cierto y con tasas mixtas es peor.
   const subtotal = venta.subtotal ?? venta.total;
   const iva = venta.iva ?? 0;
+  // Lo que se descontó (o se subió) tecleando precios a mano: precio de lista menos lo cobrado.
+  const ajusteManual = (venta.venta ?? []).reduce(
+    (sum, l) => (l.precioManual && l.precioLista != null ? sum + (l.precioLista - l.unitPrice) * l.quantity : sum),
+    0
+  );
 
   // El recargo se lee del guardado (tasa vigente el día de la venta), no se re-deriva.
   const cardSurcharge = ventaCardSurcharge(venta);
@@ -261,6 +266,12 @@ export function SaleDetailDialog({ venta, open, onClose, onReturnComplete }: Sal
                   <TableRow key={i}>
                     <TableCell className="max-w-48">
                       <p className="truncate">{item.productName}</p>
+                      {item.precioManual && (
+                        <p className="truncate text-xs text-amber-600" title="Precio tecleado a mano en el carrito">
+                          Precio manual
+                          {item.precioLista != null && ` · lista ${fmtMoney(item.precioLista)}`}
+                        </p>
+                      )}
                       {item.type === "product" &&
                         lotLines(item).map((l, j) =>
                           l.lotDocumentId ? (
@@ -288,6 +299,12 @@ export function SaleDetailDialog({ venta, open, onClose, onReturnComplete }: Sal
 
           {/* Totals */}
           <div className="shrink-0 space-y-1 border-t pt-3 text-sm">
+            {Math.abs(ajusteManual) >= 0.01 && (
+              <div className="flex justify-between text-amber-600">
+                <span>{ajusteManual > 0 ? "Descuento manual" : "Aumento manual"}</span>
+                <span>{fmtMoney(-ajusteManual)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-muted-foreground">
               <span>Subtotal</span>
               <span>{fmtMoney(subtotal)}</span>

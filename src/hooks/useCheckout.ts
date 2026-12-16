@@ -5,7 +5,7 @@ import { saleDispensed, type StockLevel } from "@/api/posStock";
 import { avisoStockPendiente, flushPendingStock, runOrQueue } from "@/lib/pending-stock";
 import { printReceipt } from "@/lib/print-receipt";
 import { CARD_SURCHARGE_RATE } from "@/lib/checkout-math";
-import { itemImpuesto, tarifaConRecargoTarjeta, type PriceMode } from "@/lib/pricing";
+import { itemImpuesto, itemUnitPrice, tarifaConRecargoTarjeta, type PriceMode } from "@/lib/pricing";
 import type { TarifaExtra } from "@/lib/tarifas";
 import type { IvaBreakdown } from "@/lib/tax";
 import { getUser } from "@/lib/auth";
@@ -112,6 +112,17 @@ export function useCheckout({
         ...(tarifa ? { tarifaNombre: tarifa.nombre, aumentoTarifa } : {}),
         pharmacies: caja?.pharmacy?.documentId,
         venta: items.map((item) => {
+          // Precio tecleado a mano: se congela que fue manual y cuánto valía la línea sin
+          // tocarla, para poder reportar los descuentos (quién los hizo ya va en `operador`).
+          // Solo en esas líneas, igual que la tarifa: una venta normal no depende del campo.
+          const manual =
+            item.overridePrice !== undefined
+              ? {
+                  precioManual: true,
+                  precioLista:
+                    Math.round(itemUnitPrice({ ...item, overridePrice: undefined }, priceMode, tarifa) * 100) / 100,
+                }
+              : {};
           if (item.type === "product") {
             return {
               type: "product" as const,
@@ -126,6 +137,7 @@ export function useCheckout({
               // como "costó cero".
               unitCost: item.product.priceMember ?? null,
               tax: itemImpuesto(item),
+              ...manual,
               lotDocumentId: item.selectedLot?.documentId ?? null,
               lotNumber: item.selectedLot?.lotNumber ?? null,
               expirationDate: item.selectedLot?.expirationDate ?? null,
@@ -141,6 +153,7 @@ export function useCheckout({
               totalLine: getPrice(item) * item.quantity,
               // Sin `unitCost`: un servicio no tiene costo de proveedor, igual que no tiene lote.
               tax: itemImpuesto(item),
+              ...manual,
             };
           }
         }),

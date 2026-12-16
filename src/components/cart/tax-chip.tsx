@@ -9,6 +9,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { IMPUESTO_OPTIONS, impuestoLabel, type ImpuestoLinea } from "@/lib/pricing";
+import { PERMISO_EDITAR_PRECIO, usePermisos } from "@/lib/permisos-context";
 
 interface TaxChipProps {
   impuesto: ImpuestoLinea;
@@ -23,17 +24,22 @@ interface TaxChipProps {
  * campo sin actualizar en Strapi). Siempre visible: es dato fiscal que el cajero debe
  * poder leer sin interactuar. Selección explícita en vez de un chip que cicla valores,
  * para que un toque accidental en pantalla táctil no cambie la tasa.
+ *
+ * Cambiar la tasa mueve el total igual que teclear el precio, así que pide la misma casilla
+ * (Pos-admin → editarPrecio). Sin ella se ve, pero desactivado y sin "restaurar".
  */
 export function TaxChip({ impuesto, hasOverride, itemKey, onUpdateImpuesto }: TaxChipProps) {
+  const puedeEditar = usePermisos().puede(PERMISO_EDITAR_PRECIO);
   return (
     <div className="flex items-center gap-1">
       <Select
         value={impuesto}
         onValueChange={(v) => onUpdateImpuesto(itemKey, v as ImpuestoLinea)}
+        disabled={!puedeEditar}
       >
         <SelectTrigger
           size="sm"
-          title="Impuesto incluido en el precio"
+          title={puedeEditar ? "Impuesto incluido en el precio" : "Impuesto incluido en el precio (tu rol no puede cambiarlo)"}
           className={`h-6 gap-1 border-dashed px-1.5 py-0 text-xs shadow-none [&_svg:not([class*='size-'])]:size-3 ${
             hasOverride ? "border-amber-400 text-amber-600" : "text-muted-foreground"
           }`}
@@ -48,7 +54,7 @@ export function TaxChip({ impuesto, hasOverride, itemKey, onUpdateImpuesto }: Ta
           ))}
         </SelectContent>
       </Select>
-      {hasOverride && (
+      {hasOverride && puedeEditar && (
         <button
           className="text-muted-foreground hover:text-destructive"
           onClick={() => onUpdateImpuesto(itemKey, undefined)}

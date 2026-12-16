@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Pencil, X } from "lucide-react";
 import { fmtMoney } from "@/lib/format";
+import { PERMISO_EDITAR_PRECIO, usePermisos } from "@/lib/permisos-context";
 
 interface PriceEditorProps {
   displayPrice: number;
@@ -17,6 +18,8 @@ interface PriceEditorProps {
 export function PriceEditor({ displayPrice, hasOverride, specialPrice, itemKey, onUpdatePrice, variant }: PriceEditorProps) {
   const [isEditingPrice, setIsEditingPrice] = useState(false);
   const [draftPrice, setDraftPrice] = useState("");
+  // Sin la casilla Pos-admin → editarPrecio solo se ve el precio: ni lápiz ni restaurar.
+  const puedeEditar = usePermisos().puede(PERMISO_EDITAR_PRECIO);
 
   function startEditing(price: number) {
     setDraftPrice(price.toFixed(2));
@@ -66,7 +69,7 @@ export function PriceEditor({ displayPrice, hasOverride, specialPrice, itemKey, 
       <span className={priceClassName}>
         {fmtMoney(displayPrice)}
       </span>
-      {hasOverride && (
+      {hasOverride && puedeEditar && (
         <button
           className="text-muted-foreground hover:text-destructive"
           onClick={() => onUpdatePrice(itemKey, undefined)}
@@ -75,13 +78,15 @@ export function PriceEditor({ displayPrice, hasOverride, specialPrice, itemKey, 
           <X className="h-3 w-3" />
         </button>
       )}
-      <button
-        className="text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-foreground"
-        onClick={() => startEditing(displayPrice)}
-        title="Editar precio"
-      >
-        <Pencil className="h-3 w-3" />
-      </button>
+      {puedeEditar && (
+        <button
+          className="text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-foreground"
+          onClick={() => startEditing(displayPrice)}
+          title="Editar precio"
+        >
+          <Pencil className="h-3 w-3" />
+        </button>
+      )}
     </div>
   );
 }

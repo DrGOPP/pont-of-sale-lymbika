@@ -25,6 +25,14 @@ export interface VentaItem {
   lotDocumentId?: string | null; // documentId del lote del que sale la línea [D1]
   lotNumber?: string | null; // snapshot
   expirationDate?: string | null; // snapshot
+  /**
+   * La línea se cobró con un precio tecleado a mano en el carrito (casilla editarPrecio).
+   * `precioLista` es lo que se habría cobrado sin la edición, con IVA y la tarifa del carrito,
+   * en las mismas unidades que `unitPrice`: la diferencia por pieza es el descuento manual.
+   * Ambos null en líneas sin editar y en ventas anteriores al campo.
+   */
+  precioManual?: boolean | null;
+  precioLista?: number | null;
 }
 
 /**
@@ -58,6 +66,14 @@ export interface VentaItemType {
   lotDocumentId?: string | null;
   lotNumber?: string | null;
   expirationDate?: string | null;
+  /**
+   * La línea se cobró con un precio tecleado a mano en el carrito (casilla editarPrecio).
+   * `precioLista` es lo que se habría cobrado sin la edición, con IVA y la tarifa del carrito,
+   * en las mismas unidades que `unitPrice`: la diferencia por pieza es el descuento manual.
+   * Ambos null en líneas sin editar y en ventas anteriores al campo.
+   */
+  precioManual?: boolean | null;
+  precioLista?: number | null;
   /**
    * Lotes de los que salió de verdad la línea; lo escribe /pos-stock/sale al descontar. `null`
    * en ventas anteriores al campo o con el descuento aún en la cola: ahí solo se sabe el lote
