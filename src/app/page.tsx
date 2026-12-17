@@ -7,6 +7,8 @@ import { ProductSidebar } from "@/components/product-sidebar";
 import { type DrugTypeFilterValue } from "@/components/drug-type-filter";
 import { CartPanel } from "@/components/cart-panel";
 import { LoteSelectorDialog } from "@/components/lote-selector-dialog";
+import { RecetasConsulta } from "@/components/recetas-consulta";
+import { postSurtirReceta, type RecetaConsulta } from "@/api/recetasConsulta";
 import { getSellableLots, toSelectedLot } from "@/lib/lotes";
 import { InventoryLotOnProduct } from "@/types/product";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
@@ -276,6 +278,68 @@ export default function Home() {
     setPendingLot(null);
   }
 
+  // Receta del consultorio cargada en un carrito: al cobrar ese carrito se marca surtida.
+  // Va en sessionStorage, igual que los carritos, para sobrevivir a ir al admin y volver.
+  const [recetaPorCarrito, setRecetaPorCarrito] = useState<Record<number, { id: string; folio: string }>>({});
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("pos:recetas-carrito");
+      if (raw) setRecetaPorCarrito(JSON.parse(raw) as Record<number, { id: string; folio: string }>);
+    } catch {
+      // Sin storage: la receta se surte igual, solo no se marca sola si se recarga la página.
+    }
+  }, []);
+  function guardarRecetas(next: Record<number, { id: string; folio: string }>) {
+    setRecetaPorCarrito(next);
+    try {
+      sessionStorage.setItem("pos:recetas-carrito", JSON.stringify(next));
+    } catch {
+      // Ver arriba.
+    }
+  }
+
+  /**
+   * Mete la receta al carrito activo: cada producto del catálogo con su cantidad y el lote
+   * que vence primero (FEFO), y la consulta si el doctor pidió cobrarla aquí. Lo que no está
+   * en el catálogo se avisa para que el cajero lo busque o lo sustituya.
+   */
+  function cargarReceta(receta: RecetaConsulta) {
+    const faltan: string[] = [];
+    for (const l of receta.lineas) {
+      const product = l.producto ? products.find((p) => p.documentId === l.producto) : undefined;
+      if (!product) {
+        faltan.push(l.nombre);
+        continue;
+      }
+      const lote = getSellableLots(product)[0];
+      addToCartOf(activeCartId, { type: "product", product, quantity: l.cantidad, ...(lote ? { selectedLot: toSelectedLot(lote) } : {}) });
+    }
+    if (receta.consulta) {
+      const serviceRate = todasLasConsultas.find((sr) => sr.documentId === receta.consulta);
+      if (serviceRate) addToCartOf(activeCartId, { type: "service", serviceRate, quantity: 1 });
+      else faltan.push("Consulta");
+    }
+    guardarRecetas({ ...recetaPorCarrito, [activeCartId]: { id: receta.documentId, folio: receta.folio } });
+    if (faltan.length) {
+      toast.warning(`Receta ${receta.folio}: búscalos a mano`, { description: faltan.join(" · "), duration: 12000 });
+    } else {
+      toast.success(`Receta ${receta.folio} en el carrito`);
+    }
+  }
+
+  function ventaCompletada(cartId: number, items: Parameters<typeof handleSaleComplete>[1], levels: Parameters<typeof handleSaleComplete>[2]) {
+    const receta = recetaPorCarrito[cartId];
+    if (receta) {
+      const { [cartId]: _, ...resto } = recetaPorCarrito;
+      void _;
+      guardarRecetas(resto);
+      postSurtirReceta(receta.id)
+        .then(() => toast.success(`Receta ${receta.folio} marcada como surtida`))
+        .catch(() => toast.warning(`La venta quedó, pero la receta ${receta.folio} no se marcó como surtida`));
+    }
+    handleSaleComplete(cartId, items, levels);
+  }
+
   function handleItemClick(gridItem: GridItem) {
     if (gridItem.type === "product") {
       addProductWithLot(activeCartId, gridItem.data);
@@ -373,7 +437,7 @@ export default function Home() {
                 onUpdateImpuesto={(key, impuesto) => updateItemImpuestoOf(cart.id, key, impuesto)}
                 onClear={() => clearCartOf(cart.id)}
                 onSetPriceMode={(mode) => setPriceModeOf(cart.id, mode)}
-                onSaleComplete={(items, levels) => handleSaleComplete(cart.id, items, levels)}
+                onSaleComplete={(items, levels) => ventaCompletada(cart.id, items, levels)}
                 onClose={carts.length > 1 ? () => removeCart(cart.id) : undefined}
                 onActivate={() => setActiveCartId(cart.id)}
                 onAddCart={index === carts.length - 1 && carts.length < MAX_CARTS ? addCart : undefined}
@@ -382,6 +446,8 @@ export default function Home() {
           </div>
         </SidebarInset>
       </SidebarProvider>
+
+      <RecetasConsulta pharmacyDocId={caja.pharmacy?.documentId ?? null} onCargar={cargarReceta} />
 
       <LoteSelectorDialog
         product={pendingLot?.product ?? null}
