@@ -1,7 +1,8 @@
 "use client";
 
 import type { StockLevel } from "@/api/posStock";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { useMembershipName } from "@/api/getSiteConfig";
 import { CartItem as CartItemType, cartItemKey, ProductType } from "@/types/product";
 import { CartItem } from "@/components/cart-item";
@@ -13,10 +14,13 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { ShoppingCart, BadgePercent, ScanBarcode, Building2, Tags } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { fmtMoney } from "@/lib/format";
 import { useCaja } from "@/lib/caja-context";
 import { useCartTotals } from "@/hooks/useCartTotals";
 import { useCheckout } from "@/hooks/useCheckout";
-import { MANAGEMENT_FEE_RATE, tarifaConRecargoTarjeta, type ImpuestoLinea, type PriceMode } from "@/lib/pricing";
+import { fetchPreciosDe } from "@/api/getPreciosActuales";
+import { aplicarPreciosACarrito, type PrecioActual } from "@/lib/precios-al-dia";
+import { MANAGEMENT_FEE_RATE, itemNetPrice, tarifaConRecargoTarjeta, type ImpuestoLinea, type PriceMode } from "@/lib/pricing";
 import { allowedPriceMode } from "@/lib/pos-config";
 import { modoTarifa, mostrarSwitchTarifa, resumenReglas, tarifaDeModo } from "@/lib/tarifas";
 import type { MetodoPago } from "@/types/venta";
@@ -30,6 +34,10 @@ interface CartPanelProps {
   onUpdatePrice: (itemKey: string, newPrice: number | undefined) => void;
   onUpdateImpuesto: (itemKey: string, impuesto: ImpuestoLinea | undefined) => void;
   onClear: () => void;
+  /** Precios recién consultados, para el catálogo y los carritos. */
+  onPreciosNuevos: (precios: PrecioActual[]) => void;
+  /** Mientras se cobra, los cambios de precio no mueven el total de este carrito. */
+  onCobroAbierto: (abierto: boolean) => void;
   onSaleComplete: (items: CartItemType[], levels?: StockLevel[]) => void;
   /** `null` = el carrito sigue la tarifa por defecto de la farmacia. */
   priceMode: PriceMode | null;
@@ -50,6 +58,8 @@ export function CartPanel({
   onUpdatePrice,
   onUpdateImpuesto,
   onClear,
+  onPreciosNuevos,
+  onCobroAbierto,
   onSaleComplete,
   priceMode: savedPriceMode,
   onSetPriceMode,
@@ -90,6 +100,56 @@ export function CartPanel({
     setCheckoutOpen,
     setSaleResult,
   });
+
+  const [revisando, setRevisando] = useState(false);
+
+  // El efecto cubre todas las salidas del cobro: cancelar, vender o cerrar el carrito.
+  useEffect(() => {
+    if (!checkoutOpen) return;
+    onCobroAbierto(true);
+    return () => onCobroAbierto(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkoutOpen]);
+
+  /**
+   * Antes de cobrar se confirma el precio con el servidor: si una compra acaba de cambiar el
+   * costo, la caja abierta todavía trae el anterior. Si no responde se avisa y se deja cobrar.
+   */
+  async function abrirCobro() {
+    if (revisando) return;
+    setRevisando(true);
+    let actuales = items;
+    try {
+      const precios = await fetchPreciosDe(items.flatMap((i) => (i.type === "product" ? [i.product.documentId] : [])));
+      actuales = aplicarPreciosACarrito(items, precios);
+      onPreciosNuevos(precios);
+      const cambios = items.flatMap((antes, i) => {
+        const ahora = actuales[i];
+        if (antes.type !== "product" || fmtMoney(getPrice(antes)) === fmtMoney(getPrice(ahora))) return [];
+        return [`${antes.product.productName}: ${fmtMoney(getPrice(antes))} → ${fmtMoney(getPrice(ahora))}`];
+      });
+      if (cambios.length) {
+        toast.warning("Cambió el precio. Confirma el total con el cliente", { description: cambios.join(" · "), duration: 15000 });
+      }
+    } catch {
+      toast.warning("No se pudieron confirmar los precios", {
+        description: "Se cobra con los que ya tenía la caja. Revisa el total.",
+        duration: 10000,
+      });
+    } finally {
+      setRevisando(false);
+    }
+    const bajoCosto = actuales.flatMap((i) =>
+      i.type === "product" && i.product.priceMember != null &&
+      itemNetPrice(i, priceMode, tarifa, posConfig.ivaFronterizo) < i.product.priceMember - 0.005
+        ? [`${i.product.productName} (costo ${fmtMoney(i.product.priceMember)})`]
+        : []
+    );
+    if (bajoCosto.length) {
+      toast.error("Se va a vender por debajo del costo", { description: bajoCosto.join(" · "), duration: 15000 });
+    }
+    setCheckoutOpen(true);
+  }
 
   function handleBarcodeScan(code: string) {
     const term = code.trim().toLowerCase();
@@ -218,7 +278,8 @@ export function CartPanel({
             ivaBreakdown={ivaBreakdown}
             tipoCambio={tipoCambio}
             showUSD={posConfig.pagoUSD}
-            onCheckout={() => setCheckoutOpen(true)}
+            onCheckout={() => void abrirCobro()}
+            revisando={revisando}
           />
         </>
       )}

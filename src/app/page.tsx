@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ProductSidebar } from "@/components/product-sidebar";
@@ -13,6 +13,8 @@ import { getSellableLots, toSelectedLot } from "@/lib/lotes";
 import { InventoryLotOnProduct } from "@/types/product";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { useGetProducts } from "@/api/getProducts";
+import { usePreciosAlDia } from "@/hooks/usePreciosAlDia";
+import { aplicarPrecios, type PrecioActual } from "@/lib/precios-al-dia";
 import { flushPendingStock } from "@/lib/pending-stock";
 import { isPerPharmacy, localStock } from "@/lib/stock";
 import { useGetCategories } from "@/api/getCategories";
@@ -146,13 +148,22 @@ export default function Home() {
     sidebarOpen, setSidebarOpen, sidebarWidth,
     addToCartOf, updateQuantityOf, removeItemOf,
     updateItemPriceOf, updateItemImpuestoOf, clearCartOf, setPriceModeOf,
-    addCart, removeCart, handleSaleComplete, refreshCartProducts,
+    addCart, removeCart, handleSaleComplete, refreshCartProducts, updateCartPrices,
   } = useMultiCart(setProducts);
 
   // Solo con el catálogo recién traído, no con `products`: ese cambia en cada venta y
   // el carrito ya se vació para entonces.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { refreshCartProducts(fetchedProducts); }, [fetchedProducts]);
+
+  // La caja se queda abierta todo el día: los precios que cambien (una compra, una corrección)
+  // entran solos, sin recargar. Los carritos en pleno cobro no se tocan.
+  const cobrando = useRef<Set<number>>(new Set());
+  function aplicarPreciosNuevos(precios: PrecioActual[]) {
+    setProducts((prev) => aplicarPrecios(prev, precios));
+    updateCartPrices(precios, cobrando.current);
+  }
+  usePreciosAlDia(fetchedProducts, aplicarPreciosNuevos);
 
   // Índice de búsqueda del catálogo. Se construye sobre `fetchedProducts` y no
   // sobre `products`: vender solo cambia el stock, los nombres no, así que el
@@ -436,6 +447,11 @@ export default function Home() {
                 onUpdatePrice={(key, price) => updateItemPriceOf(cart.id, key, price)}
                 onUpdateImpuesto={(key, impuesto) => updateItemImpuestoOf(cart.id, key, impuesto)}
                 onClear={() => clearCartOf(cart.id)}
+                onPreciosNuevos={aplicarPreciosNuevos}
+                onCobroAbierto={(abierto) => {
+                  if (abierto) cobrando.current.add(cart.id);
+                  else cobrando.current.delete(cart.id);
+                }}
                 onSetPriceMode={(mode) => setPriceModeOf(cart.id, mode)}
                 onSaleComplete={(items, levels) => ventaCompletada(cart.id, items, levels)}
                 onClose={carts.length > 1 ? () => removeCart(cart.id) : undefined}

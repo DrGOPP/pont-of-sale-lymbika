@@ -31,6 +31,8 @@ const FIELDS = [
   // en que el array llegue en orden por fecha, que sería un acoplamiento
   // invisible con el `sort=` de abajo.
   "createdAt",
+  // Punto de partida para pedir solo los precios que cambien después (usePreciosAlDia).
+  "updatedAt",
 ];
 
 const POPULATE = [

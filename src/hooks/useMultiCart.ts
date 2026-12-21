@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { Cart, CartItem, ProductType, cartItemKey } from "@/types/product";
 import type { ImpuestoLinea, PriceMode } from "@/lib/pricing";
 import type { StockLevel } from "@/api/posStock";
+import { aplicarPreciosACarrito, type PrecioActual } from "@/lib/precios-al-dia";
 import { applyLocalSale, applyStockLevels } from "@/lib/stock";
 
 export const CART_VW = 25;
@@ -70,16 +71,30 @@ export function useMultiCart(
   // No se recortan cantidades: vender más de lo que hay se permite y lo avisa la línea.
   function refreshCartProducts(fresh: ProductType[]) {
     if (fresh.length === 0) return;
-    const byId = new Map(fresh.map((p) => [p.id, p]));
+    // Por documentId: el `id` numérico cambia cada vez que se guarda el producto en Strapi, y
+    // la línea se quedaba con el precio viejo justo cuando una compra lo había cambiado.
+    const byDoc = new Map(fresh.map((p) => [p.documentId, p]));
     setCarts((prev) =>
       prev.map((cart) => ({
         ...cart,
         items: cart.items.map((item) => {
           if (item.type !== "product") return item;
-          const product = byId.get(item.product.id);
+          const product = byDoc.get(item.product.documentId);
           return product ? { ...item, product } : item;
         }),
       }))
+    );
+  }
+
+  /** Precios nuevos a los carritos, salvo los que se están cobrando (`omitir`): el total no
+   *  debe moverse con el cliente pagando. Esos ya se revisaron al abrir el cobro. */
+  function updateCartPrices(precios: PrecioActual[], omitir?: ReadonlySet<number>) {
+    setCarts((prev) =>
+      prev.map((cart) => {
+        if (omitir?.has(cart.id)) return cart;
+        const items = aplicarPreciosACarrito(cart.items, precios);
+        return items === cart.items ? cart : { ...cart, items };
+      })
     );
   }
 
@@ -231,5 +246,6 @@ export function useMultiCart(
     removeCart,
     handleSaleComplete,
     refreshCartProducts,
+    updateCartPrices,
   };
 }

@@ -93,6 +93,8 @@ export type ProductType = {
   stock_central: number;
   /** Solo para ordenar por antigüedad en el POS; no se muestra en ninguna tarjeta. */
   createdAt?: string;
+  /** Última modificación en Strapi: desde ahí se piden los cambios de precio. */
+  updatedAt?: string;
   inventory_lots?: InventoryLotOnProduct[];
   /**
    * Stock de la farmacia de la caja. Solo viene cuando el backend está en modo por farmacia:
