@@ -22,6 +22,7 @@ export default function ComprasPage() {
       <HistorialEstado loading={loading} error={error} sinSucursal={alcance.sinSucursal}>
         <ComprasTable
           compras={compras}
+          sucursalFija={alcance.sucursal}
           onNuevaCompra={() => setDialogOpen(true)}
         />
       </HistorialEstado>

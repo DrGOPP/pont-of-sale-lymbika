@@ -35,6 +35,9 @@ import { urlOriginal } from "@/lib/media";
 import { inRange, resolveRange, type Period } from "@/lib/date-range";
 import { fmtMoney, fmtNum } from "@/lib/format";
 import { permisoApi, usePermisos } from "@/lib/permisos-context";
+import { SucursalFilter, type SucursalOpcion } from "@/components/admin/sucursal-filter";
+import { TODAS } from "@/hooks/useFiltrosIniciales";
+import { DESTINO_BODEGA } from "@/components/admin/purchase/supplier-step";
 
 const PAGE_SIZE = 20;
 const TODOS_PROVEEDORES = "todos";
@@ -60,6 +63,14 @@ function compraFolio(compra: Pick<CompraType, "id">): string {
  */
 function compraSucursal(compra: Pick<CompraType, "destination_pharmacy">): string {
   return compra.destination_pharmacy?.nombre ?? "Bodega central";
+}
+
+/**
+ * Valor de la sucursal destino en el filtro. La bodega no es una farmacia y no tiene
+ * documentId: usa el mismo valor que el selector de destino de "Nueva compra".
+ */
+function compraSucursalId(compra: Pick<CompraType, "destination_pharmacy">): string {
+  return compra.destination_pharmacy?.documentId ?? DESTINO_BODEGA;
 }
 
 function nombreDescargaFactura(compra: Pick<CompraType, "id">, nombreArchivo: string): string {
@@ -125,19 +136,23 @@ function groupCompraItems(items: CompraItemType[]): GroupedCompraItem[] {
 interface ComprasTableProps {
   compras: CompraType[];
   onNuevaCompra: () => void;
+  /** Sin Pos-admin → verTodasSucursales: las compras ya vienen solo de esta sucursal destino. */
+  sucursalFija?: SucursalOpcion | null;
 }
 
-export function ComprasTable({ compras, onNuevaCompra }: ComprasTableProps) {
+export function ComprasTable({ compras, onNuevaCompra, sucursalFija }: ComprasTableProps) {
   const puedeComprar = usePermisos().puede(permisoApi("compra-pos", "create"));
   const [period, setPeriod] = useState<Period>("hoy");
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [proveedorId, setProveedorId] = useState(TODOS_PROVEEDORES);
+  const [sucursalId, setSucursalId] = useState(TODAS);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<CompraType | null>(null);
 
   function handlePeriod(p: Period) { setPeriod(p); setDateRange(undefined); setPage(1); }
   function handleProveedor(v: string) { setProveedorId(v); setPage(1); }
+  function handleSucursal(v: string) { setSucursalId(v); setPage(1); }
   function handleSearch(v: string) { setSearch(v); setPage(1); }
 
   function handleDateRange(range: DateRange | undefined) {
@@ -164,6 +179,16 @@ export function ComprasTable({ compras, onNuevaCompra }: ComprasTableProps) {
       .sort((a, b) => a.name.localeCompare(b.name, "es"));
   }, [compras]);
 
+  // Igual que los proveedores: solo los destinos que aparecen en el historial,
+  // con la bodega central como uno más si hubo compras a bodega.
+  const sucursales = useMemo<SucursalOpcion[]>(() => {
+    const map = new Map<string, string>();
+    for (const c of compras) map.set(compraSucursalId(c), compraSucursal(c));
+    return [...map.entries()]
+      .map(([documentId, nombre]) => ({ documentId, nombre }))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  }, [compras]);
+
   const range = useMemo(() => resolveRange(period, dateRange), [period, dateRange]);
 
   const filtered = useMemo(() => {
@@ -172,11 +197,12 @@ export function ComprasTable({ compras, onNuevaCompra }: ComprasTableProps) {
     const folio = search.trim().replace(/^#/, "");
     return compras.filter((c) => {
       if (!inRange(c.fecha, range)) return false;
+      if (sucursalId !== TODAS && compraSucursalId(c) !== sucursalId) return false;
       if (proveedorId !== TODOS_PROVEEDORES && c.proveedor?.documentId !== proveedorId) return false;
       if (folio && !compraFolio(c).includes(folio)) return false;
       return true;
     });
-  }, [compras, range, proveedorId, search]);
+  }, [compras, range, sucursalId, proveedorId, search]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -205,6 +231,12 @@ export function ComprasTable({ compras, onNuevaCompra }: ComprasTableProps) {
           value={search}
           onChange={(e) => handleSearch(e.target.value)}
           className="w-44"
+        />
+        <SucursalFilter
+          pharmacias={sucursales}
+          value={sucursalId}
+          onChange={handleSucursal}
+          fija={sucursalFija}
         />
         {proveedores.length > 0 && (
           <Select value={proveedorId} onValueChange={handleProveedor}>
