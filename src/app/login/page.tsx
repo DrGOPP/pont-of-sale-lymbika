@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { SESION_VENCIDA, destinoSeguro, saveAuth } from "@/lib/auth";
+import { EVENTO_COOKIES_BLOQUEADAS, SESION_VENCIDA, cookieLegible, destinoSeguro, getToken, saveAuth, segundosRestantes } from "@/lib/auth";
 
 export default function LoginPage() {
   const [identifier, setIdentifier] = useState("");
@@ -12,10 +12,17 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [vencida, setVencida] = useState(false);
+  const [sinCookies, setSinCookies] = useState(false);
   useEffect(() => {
     try {
       setVencida(new URLSearchParams(window.location.search).get("vencida") === "1" || sessionStorage.getItem(SESION_VENCIDA) === "1");
     } catch {}
+    // SesionSync puede avisar antes de que esta pantalla escuche: se revisa también aquí.
+    const jwt = getToken();
+    if (jwt && (segundosRestantes(jwt) ?? 1) > 0 && !cookieLegible(jwt)) setSinCookies(true);
+    const bloqueadas = () => setSinCookies(true);
+    window.addEventListener(EVENTO_COOKIES_BLOQUEADAS, bloqueadas);
+    return () => window.removeEventListener(EVENTO_COOKIES_BLOQUEADAS, bloqueadas);
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -40,7 +47,11 @@ export default function LoginPage() {
         return;
       }
 
-      saveAuth(data.jwt, data.user);
+      if (!saveAuth(data.jwt, data.user)) {
+        // Sin cookie proxy.ts regresaría a /login: se queda aquí y avisa en vez de recargar sin fin.
+        setSinCookies(true);
+        return;
+      }
       // Navegación completa a la pantalla pedida: descarta lo que el router precargó sin sesión
       // (redirecciones a /login). El carrito (sessionStorage) y la caja (Strapi) siguen igual.
       window.location.replace(destinoSeguro(new URLSearchParams(window.location.search).get("next")));
@@ -61,7 +72,12 @@ export default function LoginPage() {
           <div className="text-center">
             <h1 className="text-2xl font-bold">Punto de Venta</h1>
             <p className="text-sm text-muted-foreground">Inicia sesión para continuar</p>
-            {vencida && (
+            {sinCookies && (
+              <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-800 ring-1 ring-red-200">
+                Tu navegador está bloqueando las cookies. Permítelas para este sitio y vuelve a entrar.
+              </p>
+            )}
+            {vencida && !sinCookies && (
               <p role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 ring-1 ring-amber-200">
                 Tu sesión venció, vuelve a entrar.
               </p>

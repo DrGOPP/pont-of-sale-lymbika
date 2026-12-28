@@ -17,6 +17,8 @@ export interface AuthUser {
 const OCHO_HORAS = 60 * 60 * 8;
 /** Bandera de pestaña para que /login diga «Tu sesión venció». */
 export const SESION_VENCIDA = "pos:sesion-vencida";
+/** Lo dispara SesionSync cuando el navegador no guarda la cookie; /login lo muestra. */
+export const EVENTO_COOKIES_BLOQUEADAS = "pos:cookies-bloqueadas";
 
 /** Segundos que le quedan al JWT (su `exp`); null si no trae fecha o no se puede leer. */
 export function segundosRestantes(jwt: string, ahora = Date.now()): number | null {
@@ -30,28 +32,38 @@ export function segundosRestantes(jwt: string, ahora = Date.now()): number | nul
   }
 }
 
-function escribirCookie(jwt: string) {
+/** ¿La cookie de sesión se puede leer con ese JWT? Si el navegador bloquea cookies, no. */
+export function cookieLegible(jwt: string): boolean {
+  return document.cookie.split("; ").includes(`${TOKEN_KEY}=${jwt}`);
+}
+
+/** Escribe la cookie y devuelve si quedó guardada (un navegador que bloquea cookies la ignora). */
+function escribirCookie(jwt: string): boolean {
   const resta = segundosRestantes(jwt);
   // Sin `exp` legible se conserva el comportamiento anterior (8 h).
   const maxAge = resta == null ? OCHO_HORAS : Math.max(0, resta);
   document.cookie = `${TOKEN_KEY}=${jwt}; path=/; max-age=${maxAge}; samesite=lax`;
+  return cookieLegible(jwt);
 }
 
-export function saveAuth(jwt: string, user: AuthUser) {
+/** Guarda la sesión; devuelve false si el navegador no guardó la cookie (proxy.ts no dejaría pasar). */
+export function saveAuth(jwt: string, user: AuthUser): boolean {
   localStorage.setItem(TOKEN_KEY, jwt);
   localStorage.setItem(USER_KEY, JSON.stringify(user));
   try {
     sessionStorage.removeItem(SESION_VENCIDA);
   } catch {}
-  escribirCookie(jwt);
+  return escribirCookie(jwt);
 }
 
 /**
  * Deja cookie y localStorage en el mismo estado. JWT vigente → renueva la cookie con lo que le
  * queda; JWT vencido → borra los dos (no el carrito ni la farmacia elegida) y marca la pestaña
- * para avisar; sin token → borra una cookie que hubiera quedado sola.
+ * para avisar; sin token → borra una cookie que hubiera quedado sola. «cookie-bloqueada»: el JWT
+ * sirve pero el navegador no guarda la cookie; quien llama no debe salir de /login (proxy.ts lo
+ * regresaría y la pantalla recargaría sin fin).
  */
-export function sincronizarSesion(): "vigente" | "vencida" | "sin-sesion" {
+export function sincronizarSesion(): "vigente" | "vencida" | "sin-sesion" | "cookie-bloqueada" {
   if (typeof window === "undefined") return "sin-sesion";
   const jwt = getToken();
   if (!jwt) {
@@ -66,14 +78,23 @@ export function sincronizarSesion(): "vigente" | "vencida" | "sin-sesion" {
     } catch {}
     return "vencida";
   }
-  escribirCookie(jwt);
-  return "vigente";
+  return escribirCookie(jwt) ? "vigente" : "cookie-bloqueada";
 }
 
-/** A dónde volver tras iniciar sesión: solo rutas propias (nunca otro dominio ni /login). */
-export function destinoSeguro(siguiente: string | null | undefined): string {
-  if (!siguiente || !siguiente.startsWith("/") || siguiente.startsWith("//") || siguiente.startsWith("/login")) return "/";
-  return siguiente;
+/**
+ * A dónde volver tras iniciar sesión: solo una ruta del mismo origen y nunca /login. Se resuelve
+ * con `URL` contra el origen actual porque el navegador interpreta «//x», «/\x» o «\x» como
+ * otro dominio; lo que no quede en el mismo origen va a «/».
+ */
+export function destinoSeguro(siguiente: string | null | undefined, origen = typeof window === "undefined" ? "" : window.location.origin): string {
+  if (!siguiente || !origen || !siguiente.startsWith("/")) return "/";
+  try {
+    const url = new URL(siguiente, origen);
+    if (url.origin !== origen || url.pathname.startsWith("/login")) return "/";
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return "/";
+  }
 }
 
 export function getToken(): string | null {
