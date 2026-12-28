@@ -33,7 +33,9 @@ export function Navbar() {
     setMounted(true);
   }, [pathname]);
 
-  if (!mounted || !user) return null;
+  // En /login no hay barra: con la cookie vencida y el usuario aún en localStorage salía «Admin»,
+  // y su <Link> precargaba la redirección a /login que luego se reusaba ya con sesión.
+  if (!mounted || !user || pathname === "/login") return null;
 
   function handleLogout() {
     clearAuth();
@@ -127,7 +129,7 @@ export function Navbar() {
             </Button>
           )}
           {!isForbidden && primeraSeccion && (
-            <Link href={primeraSeccion.href}>
+            <Link href={primeraSeccion.href} prefetch={false}>
               <Button
                 variant="ghost"
                 size="sm"

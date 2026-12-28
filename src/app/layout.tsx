@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Navbar } from "@/components/navbar";
+import { SesionSync } from "@/components/sesion-sync";
 import { ForbiddenProvider } from "@/lib/forbidden-context";
 import { CajaProvider } from "@/lib/caja-context";
 import { MarcaTheme } from "@/components/marca-theme";
@@ -36,6 +37,7 @@ export default function RootLayout({
         <ForbiddenProvider>
           <PermisosProvider>
             <CajaProvider>
+              <SesionSync />
               <MarcaTheme />
               <Navbar />
               <main className="flex-1 flex flex-col overflow-hidden">

@@ -13,8 +13,11 @@ export function proxy(request: NextRequest) {
   }
 
   // Not logged in → redirect to login
+  // Se guarda la pantalla pedida para volver a ella al iniciar sesión.
   if (!token && !PUBLIC_ROUTES.includes(pathname)) {
-    return NextResponse.redirect(new URL("/login", request.url));
+    const url = new URL("/login", request.url);
+    if (pathname !== "/") url.searchParams.set("next", pathname + request.nextUrl.search);
+    return NextResponse.redirect(url);
   }
 
   return NextResponse.next();

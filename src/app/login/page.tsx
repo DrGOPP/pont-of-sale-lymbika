@@ -1,18 +1,22 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { saveAuth } from "@/lib/auth";
+import { SESION_VENCIDA, destinoSeguro, saveAuth } from "@/lib/auth";
 
 export default function LoginPage() {
-  const router = useRouter();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [vencida, setVencida] = useState(false);
+  useEffect(() => {
+    try {
+      setVencida(new URLSearchParams(window.location.search).get("vencida") === "1" || sessionStorage.getItem(SESION_VENCIDA) === "1");
+    } catch {}
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -37,7 +41,10 @@ export default function LoginPage() {
       }
 
       saveAuth(data.jwt, data.user);
-      router.push("/");
+      // Navegación completa a la pantalla pedida: descarta lo que el router precargó sin sesión
+      // (redirecciones a /login). El carrito (sessionStorage) y la caja (Strapi) siguen igual.
+      window.location.replace(destinoSeguro(new URLSearchParams(window.location.search).get("next")));
+      return;
     } catch {
       setError("No se pudo conectar con el servidor.");
     } finally {
@@ -54,6 +61,11 @@ export default function LoginPage() {
           <div className="text-center">
             <h1 className="text-2xl font-bold">Punto de Venta</h1>
             <p className="text-sm text-muted-foreground">Inicia sesión para continuar</p>
+            {vencida && (
+              <p role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 ring-1 ring-amber-200">
+                Tu sesión venció, vuelve a entrar.
+              </p>
+            )}
           </div>
         </div>
 

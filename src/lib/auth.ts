@@ -8,11 +8,72 @@ export interface AuthUser {
   role: { name: string };
 }
 
+/**
+ * La sesión vive en dos lugares: localStorage (la usan las pantallas para llamar a Strapi) y la
+ * cookie `pos_jwt` (la lee `proxy.ts` para dejar pasar a las rutas). Antes la cookie duraba 8 h
+ * fijas y localStorage no vencía: pasadas las 8 h la caja seguía viva, pero «Admin» mandaba a
+ * /login. Ahora la cookie dura lo mismo que el JWT y `sincronizarSesion` las mantiene iguales.
+ */
+const OCHO_HORAS = 60 * 60 * 8;
+/** Bandera de pestaña para que /login diga «Tu sesión venció». */
+export const SESION_VENCIDA = "pos:sesion-vencida";
+
+/** Segundos que le quedan al JWT (su `exp`); null si no trae fecha o no se puede leer. */
+export function segundosRestantes(jwt: string, ahora = Date.now()): number | null {
+  try {
+    const parte = jwt.split(".")[1];
+    if (!parte) return null;
+    const json = JSON.parse(atob(parte.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(parte.length / 4) * 4, "=")));
+    return typeof json.exp === "number" ? Math.floor(json.exp - ahora / 1000) : null;
+  } catch {
+    return null;
+  }
+}
+
+function escribirCookie(jwt: string) {
+  const resta = segundosRestantes(jwt);
+  // Sin `exp` legible se conserva el comportamiento anterior (8 h).
+  const maxAge = resta == null ? OCHO_HORAS : Math.max(0, resta);
+  document.cookie = `${TOKEN_KEY}=${jwt}; path=/; max-age=${maxAge}; samesite=lax`;
+}
+
 export function saveAuth(jwt: string, user: AuthUser) {
   localStorage.setItem(TOKEN_KEY, jwt);
   localStorage.setItem(USER_KEY, JSON.stringify(user));
-  // Also set cookie for middleware route protection
-  document.cookie = `${TOKEN_KEY}=${jwt}; path=/; max-age=${60 * 60 * 8}`; // 8 hours
+  try {
+    sessionStorage.removeItem(SESION_VENCIDA);
+  } catch {}
+  escribirCookie(jwt);
+}
+
+/**
+ * Deja cookie y localStorage en el mismo estado. JWT vigente → renueva la cookie con lo que le
+ * queda; JWT vencido → borra los dos (no el carrito ni la farmacia elegida) y marca la pestaña
+ * para avisar; sin token → borra una cookie que hubiera quedado sola.
+ */
+export function sincronizarSesion(): "vigente" | "vencida" | "sin-sesion" {
+  if (typeof window === "undefined") return "sin-sesion";
+  const jwt = getToken();
+  if (!jwt) {
+    if (document.cookie.includes(`${TOKEN_KEY}=`)) document.cookie = `${TOKEN_KEY}=; path=/; max-age=0`;
+    return "sin-sesion";
+  }
+  const resta = segundosRestantes(jwt);
+  if (resta != null && resta <= 0) {
+    clearAuth();
+    try {
+      sessionStorage.setItem(SESION_VENCIDA, "1");
+    } catch {}
+    return "vencida";
+  }
+  escribirCookie(jwt);
+  return "vigente";
+}
+
+/** A dónde volver tras iniciar sesión: solo rutas propias (nunca otro dominio ni /login). */
+export function destinoSeguro(siguiente: string | null | undefined): string {
+  if (!siguiente || !siguiente.startsWith("/") || siguiente.startsWith("//") || siguiente.startsWith("/login")) return "/";
+  return siguiente;
 }
 
 export function getToken(): string | null {
