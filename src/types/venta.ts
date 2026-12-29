@@ -157,6 +157,11 @@ export interface VentaPayload {
   tarifaNombre?: string;
   /** Aumento de la tarifa extra cobrado. `total` ya lo incluye. */
   aumentoTarifa?: number;
+  /**
+   * Autorización firmada de un encargado para vender bajo costo. El servidor la verifica al
+   * descontar y la reemplaza por quién, cuándo y por qué; escribir otra cosa aquí no autoriza.
+   */
+  autorizacionBajoCosto?: { token: string };
   venta: VentaItem[];
   pharmacies?: string;
 }

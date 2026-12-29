@@ -10,6 +10,8 @@ export interface CompraItem {
   numeroLote?: string;
   fechaCaducidad?: string; // "YYYY-MM-DD"
   iva?: "iva8" | "iva16" | "exento";
+  /** Por qué el precio queda abajo del costo de esta compra, o el registro de la corrección. */
+  motivoPrecioBajoCosto?: string;
 }
 
 // Component — tal como lo devuelve Strapi poblado

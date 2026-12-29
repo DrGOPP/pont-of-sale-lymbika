@@ -33,6 +33,7 @@ import {
   comprasTotal,
   ivaToImpuestoProducto,
   ivaDesdeProducto,
+  motivoParaGuardar,
 } from "./purchase/helpers";
 import { SupplierStep, DESTINO_BODEGA } from "./purchase/supplier-step";
 import { ItemsStep } from "./purchase/items-step";
@@ -231,6 +232,15 @@ export function NewPurchaseDialog({
     updateItem(idx, { costoCatalogo });
   }
 
+  function handleChangePrecioMostrador(idx: number, value: string) {
+    const precioMostradorNuevo = value.trim() === "" ? undefined : Math.max(0, parseFloat(value) || 0);
+    updateItem(idx, { precioMostradorNuevo });
+  }
+
+  function handleChangeMotivoBajoCosto(idx: number, value: string) {
+    updateItem(idx, { motivoBajoCosto: value });
+  }
+
   function handleChangeOpcionPrecio(idx: number, value: OpcionPrecioCatalogo) {
     updateItem(idx, { opcionPrecio: value });
   }
@@ -265,6 +275,9 @@ export function NewPurchaseDialog({
           totalLine: loteTotalLine(lote, item.iva),
           ...(lote.numeroLote.trim() ? { numeroLote: lote.numeroLote.trim() } : {}),
           ...(lote.fechaCaducidad ? { fechaCaducidad: lote.fechaCaducidad } : {}),
+          // Solo si queda un precio abajo del costo o se corrigió aquí: una compra normal no
+          // depende de que el backend ya tenga el campo.
+          ...(motivoParaGuardar(item) ? { motivoPrecioBajoCosto: motivoParaGuardar(item) } : {}),
         }))
       );
 
@@ -296,6 +309,7 @@ export function NewPurchaseDialog({
       for (const item of items) {
         await patchProduct(item.product, {
           ...(cambiaPrecioCatalogo(item) ? { priceMember: itemCostoParaCatalogo(item) } : {}),
+          ...(item.precioMostradorNuevo != null && item.precioMostradorNuevo > 0 ? { price: item.precioMostradorNuevo } : {}),
           impuesto: ivaToImpuestoProducto(item.iva),
         });
         updatedItems.push({ productId: item.productId, quantity: itemQuantity(item) });
@@ -360,6 +374,8 @@ export function NewPurchaseDialog({
             onChangeLoteCosto={handleChangeLoteCosto}
             onChangeCostoCatalogo={handleChangeCostoCatalogo}
             onChangeOpcionPrecio={handleChangeOpcionPrecio}
+            onChangePrecioMostrador={handleChangePrecioMostrador}
+            onChangeMotivoBajoCosto={handleChangeMotivoBajoCosto}
             onChangeIva={handleChangeIva}
             onAddLote={handleAddLote}
             onRemoveLote={handleRemoveLote}

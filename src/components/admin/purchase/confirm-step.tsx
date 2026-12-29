@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { AlertTriangle, Loader2 } from "lucide-react";
 import { ProveedorType } from "@/types/proveedor";
 import { LocalPurchaseItem } from "./types";
-import { ETIQUETA_PRECIO_CATALOGO, cambiaPrecioCatalogo, itemCostoParaCatalogo, itemQuantity, itemTotalLine } from "./helpers";
+import { ETIQUETA_PRECIO_CATALOGO, cambiaPrecioCatalogo, faltaMotivoBajoCosto, itemCostoParaCatalogo, itemQuantity, itemTotalLine } from "./helpers";
 import { fmtMoney, fmtNum } from "@/lib/format";
 
 interface ConfirmStepProps {
@@ -131,7 +131,12 @@ export function ConfirmStep({
         <Button variant="outline" onClick={onBack} disabled={loading}>
           Atrás
         </Button>
-        <Button onClick={onConfirm} disabled={loading || permisosFaltantes.length > 0}>
+        {items.some(faltaMotivoBajoCosto) && (
+          <p role="alert" className="mr-auto self-center text-xs text-destructive">
+            Falta corregir el precio o escribir el motivo de: {items.filter(faltaMotivoBajoCosto).map((i) => i.productName).join(", ")}
+          </p>
+        )}
+        <Button onClick={onConfirm} disabled={loading || permisosFaltantes.length > 0 || items.some(faltaMotivoBajoCosto)}>
           {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           Confirmar compra
         </Button>

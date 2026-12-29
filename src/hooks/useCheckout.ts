@@ -26,6 +26,8 @@ interface UseCheckoutParams {
   /** Aumento de la tarifa extra contenido en `total`; 0 con cualquier otra tarifa. */
   aumentoTarifa: number;
   feeBase: number;
+  /** Autorización firmada del encargado para lo que va abajo del costo; `null` si no hizo falta. */
+  autorizacionBajoCosto?: string | null;
   getPrice: (item: CartItem) => number;
   /** `levels` = niveles reales que devolvió el servidor; ausente si el descuento quedó en la cola. */
   onSaleComplete: (items: CartItem[], levels?: StockLevel[]) => void;
@@ -44,6 +46,7 @@ export function useCheckout({
   tarifa,
   aumentoTarifa,
   feeBase,
+  autorizacionBajoCosto = null,
   getPrice,
   onSaleComplete,
   setCheckoutOpen,
@@ -112,6 +115,8 @@ export function useCheckout({
         // sigue diciendo con qué se cobró. Solo se manda en esas ventas, para que una venta
         // normal nunca dependa de que el backend tenga los campos.
         ...(tarifa ? { tarifaNombre: tarifa.nombre, aumentoTarifa } : {}),
+        // Solo cuando hubo autorización: una venta normal no depende de que el backend tenga el campo.
+        ...(autorizacionBajoCosto ? { autorizacionBajoCosto: { token: autorizacionBajoCosto } } : {}),
         pharmacies: caja?.pharmacy?.documentId,
         venta: items.map((item) => {
           // Precio tecleado a mano: se congela que fue manual y cuánto valía la línea sin
@@ -179,6 +184,13 @@ export function useCheckout({
       const aviso = avisoStockPendiente("sale", ventaDocumentId);
       toast[aviso.permanente ? "error" : "warning"](aviso.titulo, { description: aviso.descripcion, duration: 15000 });
     } else {
+      const sinAutorizar = stock.warnings.filter((w) => w.code === "BELOW_COST_UNAUTHORIZED");
+      if (sinAutorizar.length) {
+        toast.warning("Venta marcada: abajo del costo sin autorización", {
+          description: sinAutorizar.map((w) => w.message).join(" · "),
+          duration: 15000,
+        });
+      }
       const negativos = stock.warnings.filter((w) => w.code === "NEGATIVE_STOCK");
       if (negativos.length) {
         toast.warning("Stock en negativo en esta farmacia", {

@@ -12,7 +12,10 @@ import { LocalPurchaseItem, OpcionPrecioCatalogo } from "./types";
 import {
   ETIQUETA_PRECIO_CATALOGO,
   comprasTotal,
+  faltaMotivoBajoCosto,
   faltaOtroPrecio,
+  precioMostradorFinal,
+  preciosBajoCosto,
   itemCostoMasAlto,
   itemQuantity,
   itemTotalLine,
@@ -28,6 +31,8 @@ interface ItemsStepProps {
   onChangeLoteCosto: (itemIdx: number, loteIdx: number, value: string) => void;
   onChangeCostoCatalogo: (idx: number, value: string) => void;
   onChangeOpcionPrecio: (idx: number, value: OpcionPrecioCatalogo) => void;
+  onChangePrecioMostrador: (idx: number, value: string) => void;
+  onChangeMotivoBajoCosto: (idx: number, value: string) => void;
   onChangeIva: (idx: number, value: "iva8" | "iva16" | "exento") => void;
   onAddLote: (idx: number) => void;
   onRemoveLote: (itemIdx: number, loteIdx: number) => void;
@@ -57,6 +62,8 @@ export function ItemsStep({
   onChangeLoteCosto,
   onChangeCostoCatalogo,
   onChangeOpcionPrecio,
+  onChangePrecioMostrador,
+  onChangeMotivoBajoCosto,
   onChangeIva,
   onAddLote,
   onRemoveLote,
@@ -231,6 +238,8 @@ export function ItemsStep({
                   item={item}
                   onOpcion={(v) => onChangeOpcionPrecio(idx, v)}
                   onOtro={(v) => onChangeCostoCatalogo(idx, v)}
+                  onMostrador={(v) => onChangePrecioMostrador(idx, v)}
+                  onMotivo={(v) => onChangeMotivoBajoCosto(idx, v)}
                 />
               </div>
             ))}
@@ -246,7 +255,7 @@ export function ItemsStep({
 
       <DialogFooter>
         <Button variant="outline" onClick={onBack}>Atrás</Button>
-        <Button onClick={onNext} disabled={items.length === 0 || items.some(faltaOtroPrecio)}>
+        <Button onClick={onNext} disabled={items.length === 0 || items.some(faltaOtroPrecio) || items.some(faltaMotivoBajoCosto)}>
           Siguiente
         </Button>
       </DialogFooter>
@@ -281,11 +290,18 @@ function PrecioCatalogo({
   item,
   onOpcion,
   onOtro,
+  onMostrador,
+  onMotivo,
 }: {
   item: LocalPurchaseItem;
   onOpcion: (value: OpcionPrecioCatalogo) => void;
   onOtro: (value: string) => void;
+  onMostrador: (value: string) => void;
+  onMotivo: (value: string) => void;
 }) {
+  const bajo = preciosBajoCosto(item);
+  // El campo de mostrador sigue visible después de corregirlo, para poder ajustarlo.
+  const verMostrador = bajo.mostrador || item.precioMostradorNuevo != null;
   const costo = itemCostoMasAlto(item);
   // Con el mismo precio (o sin costo capturado) "esta compra" no cambia nada: sobra la opción.
   const compraNoCambia = !!item.precioCatalogoActual && (costo === 0 || costo === item.precioCatalogoActual);
@@ -343,6 +359,40 @@ function PrecioCatalogo({
         <p className={`text-xs ${margen < 0 ? "text-destructive" : "text-muted-foreground"}`}>
           Margen de esta compra en mostrador: {fmtPct(margen)}
         </p>
+      )}
+      {verMostrador && (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="text-muted-foreground">Precio de mostrador s/IVA</span>
+          <Input
+            type="number"
+            min={0}
+            step={0.01}
+            value={item.precioMostradorNuevo ?? ""}
+            onChange={(e) => onMostrador(e.target.value)}
+            placeholder={item.precioVenta != null ? item.precioVenta.toFixed(2) : "0.00"}
+            aria-label="Nuevo precio de mostrador sin IVA"
+            className="h-7 w-24 px-1 text-center text-sm"
+          />
+          <span className="text-muted-foreground">mínimo {fmtMoney(costo)}</span>
+        </div>
+      )}
+      {(bajo.mostrador || bajo.miembro) && (
+        <div role="alert" className="space-y-1 rounded border border-destructive/40 bg-destructive/5 p-2 text-xs">
+          <p className="font-medium text-destructive">
+            El costo de esta compra ({fmtMoney(costo)}) queda arriba del precio de{" "}
+            {[bajo.mostrador && `mostrador (${fmtMoney(precioMostradorFinal(item) ?? 0)})`, bajo.miembro && "miembro"].filter(Boolean).join(" y ")}.
+          </p>
+          <p className="text-muted-foreground">Corrige el precio o escribe por qué se queda así.</p>
+          <Input
+            value={item.motivoBajoCosto ?? ""}
+            onChange={(e) => onMotivo(e.target.value)}
+            placeholder="Motivo (p. ej. promoción del proveedor, se ajusta el lunes)"
+            aria-label="Motivo para dejar el precio abajo del costo"
+            aria-invalid={faltaMotivoBajoCosto(item)}
+            maxLength={300}
+            className="h-7 text-xs"
+          />
+        </div>
       )}
     </div>
   );

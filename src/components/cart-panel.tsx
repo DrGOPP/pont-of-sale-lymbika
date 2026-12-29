@@ -1,7 +1,11 @@
 "use client";
 
 import type { StockLevel } from "@/api/posStock";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { toast } from "sonner";
+import { revisarCostos, type LineaParaRevisar, type LineaRevisada } from "@/api/posStock";
+import { BajoCostoDialog } from "@/components/bajo-costo-dialog";
+import { huellaLineas, lineasParaRevisar, paraRevisar } from "@/lib/bajo-costo";
 import { useMembershipName } from "@/api/getSiteConfig";
 import { CartItem as CartItemType, cartItemKey, ProductType } from "@/types/product";
 import { CartItem } from "@/components/cart-item";
@@ -16,7 +20,7 @@ import { cn } from "@/lib/utils";
 import { useCaja } from "@/lib/caja-context";
 import { useCartTotals } from "@/hooks/useCartTotals";
 import { useCheckout } from "@/hooks/useCheckout";
-import { MANAGEMENT_FEE_RATE, tarifaConRecargoTarjeta, type ImpuestoLinea, type PriceMode } from "@/lib/pricing";
+import { MANAGEMENT_FEE_RATE, itemImpuesto, tarifaConRecargoTarjeta, type ImpuestoLinea, type PriceMode } from "@/lib/pricing";
 import { allowedPriceMode } from "@/lib/pos-config";
 import { modoTarifa, mostrarSwitchTarifa, resumenReglas, tarifaDeModo } from "@/lib/tarifas";
 import type { MetodoPago } from "@/types/venta";
@@ -74,6 +78,53 @@ export function CartPanel({
   const { total, subtotal, iva, ahorro, getPrice, ivaBreakdown, managementFee, feeBase, aumentoTarifa } =
     useCartTotals(items, priceMode, tarifa);
 
+  // ── Venta bajo costo ──
+  // Antes de abrir el cobro, el servidor revisa cada línea contra el costo de lo que va a salir.
+  // Si algo queda abajo pide al encargado; cancelar no crea venta ni toca el carrito. Si la
+  // revisión falla (red o servidor anterior) el cobro sigue y el servidor marca la venta.
+  const lineasCosto = lineasParaRevisar(items, getPrice, (i) => itemImpuesto(i, posConfig.ivaFronterizo));
+  const huellaActual = huellaLineas(lineasCosto);
+  const [autorizacion, setAutorizacion] = useState<{ token: string; huella: string } | null>(null);
+  const [revision, setRevision] = useState<{ revisadas: LineaRevisada[]; lineas: LineaParaRevisar[] } | null>(null);
+  const [revisando, setRevisando] = useState(false);
+  const revisandoRef = useRef(false);
+  // Una autorización solo vale para el carrito tal como se autorizó.
+  const tokenVigente = autorizacion && autorizacion.huella === huellaActual ? autorizacion.token : null;
+
+  async function iniciarCobro() {
+    if (revisandoRef.current) return;
+    if (lineasCosto.length === 0 || (autorizacion && autorizacion.huella === huellaActual)) {
+      setCheckoutOpen(true);
+      return;
+    }
+    revisandoRef.current = true;
+    setRevisando(true);
+    try {
+      const r = await revisarCostos(caja?.pharmacy?.documentId ?? null, lineasCosto);
+      if (r.requiereAutorizacion) {
+        setRevision({ revisadas: r.lineas, lineas: lineasCosto });
+        return;
+      }
+      const revisar = paraRevisar(r.lineas);
+      if (revisar.length) {
+        toast.info("Queda para revisar el costo", {
+          description: revisar
+            .map((l) => `${l.productName ?? "Producto"}: ${l.estado === "sin-costo" ? "sin costo registrado" : "posible costo mal capturado"}`)
+            .join(" · "),
+        });
+      }
+      setCheckoutOpen(true);
+    } catch {
+      toast.warning("No se pudo revisar el costo antes de cobrar", {
+        description: "La venta sigue. Si algo queda abajo del costo, el servidor la marcará para revisar.",
+      });
+      setCheckoutOpen(true);
+    } finally {
+      revisandoRef.current = false;
+      setRevisando(false);
+    }
+  }
+
   const { handleConfirm } = useCheckout({
     items,
     subtotal,
@@ -85,6 +136,7 @@ export function CartPanel({
     tarifa,
     aumentoTarifa,
     feeBase,
+    autorizacionBajoCosto: tokenVigente,
     getPrice,
     onSaleComplete,
     setCheckoutOpen,
@@ -218,17 +270,36 @@ export function CartPanel({
             ivaBreakdown={ivaBreakdown}
             tipoCambio={tipoCambio}
             showUSD={posConfig.pagoUSD}
-            onCheckout={() => setCheckoutOpen(true)}
+            onCheckout={() => void iniciarCobro()}
+            cobrando={revisando}
           />
         </>
       )}
+
+      <BajoCostoDialog
+        open={revision !== null}
+        revisadas={revision?.revisadas ?? []}
+        lineas={revision?.lineas ?? []}
+        pharmacy={caja?.pharmacy?.documentId ?? null}
+        onCancel={() => setRevision(null)}
+        onAutorizado={(token, nombre) => {
+          const huella = huellaLineas(revision?.lineas ?? []);
+          setRevision(null);
+          if (token) {
+            setAutorizacion({ token, huella });
+            toast.success(`Autorizado por ${nombre}`);
+          }
+          // Si el carrito cambió mientras se autorizaba, la huella no coincide y se revisa otra vez.
+          if (huella === huellaActual) setCheckoutOpen(true);
+        }}
+      />
 
       <SaleCompleteDialog
         open={saleResult !== null}
         paymentMethod={saleResult?.paymentMethod ?? "efectivo"}
         change={saleResult?.change ?? 0}
         cardCharge={saleResult?.cardCharge ?? 0}
-        onClose={() => { setSaleResult(null); onSetPriceMode(null); onClear(); }}
+        onClose={() => { setSaleResult(null); setAutorizacion(null); onSetPriceMode(null); onClear(); }}
       />
 
       <CheckoutDialog

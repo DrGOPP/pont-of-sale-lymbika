@@ -82,6 +82,56 @@ export function faltaOtroPrecio(item: LocalPurchaseItem): boolean {
   return opcionPrecio(item) === "otro" && !(item.costoCatalogo && item.costoCatalogo > 0);
 }
 
+// ── Precio abajo del costo nuevo ────────────────────────────────────────────────────────────
+// Si el costo de esta compra queda arriba del precio de mostrador o del de miembro con el que
+// quedará el producto, no se confirma sin corregir el precio o escribir el motivo.
+
+/** Precio de mostrador (sin IVA) con el que quedará el producto. */
+export function precioMostradorFinal(item: LocalPurchaseItem): number | null {
+  return item.precioMostradorNuevo ?? item.precioVenta;
+}
+
+/** Qué precios quedarían abajo del costo más alto de esta compra. */
+export function preciosBajoCosto(item: LocalPurchaseItem): { mostrador: boolean; miembro: boolean } {
+  const costo = itemCostoMasAlto(item);
+  if (!(costo > 0)) return { mostrador: false, miembro: false };
+  const mostrador = precioMostradorFinal(item);
+  const miembro = itemCostoParaCatalogo(item) || item.precioCatalogoActual || 0;
+  return {
+    mostrador: mostrador != null && mostrador > 0 && mostrador < costo - 0.005,
+    miembro: miembro > 0 && miembro < costo - 0.005,
+  };
+}
+
+/** Motivo válido: al menos 5 letras o números (el servidor aplica la misma regla). */
+export function motivoValido(m?: string): boolean {
+  return (m ?? "").replace(/[^\p{L}\p{N}]/gu, "").length >= 5;
+}
+
+/** Hay un precio abajo del costo nuevo y no hay motivo: no se deja avanzar. */
+export function faltaMotivoBajoCosto(item: LocalPurchaseItem): boolean {
+  const b = preciosBajoCosto(item);
+  return (b.mostrador || b.miembro) && !motivoValido(item.motivoBajoCosto);
+}
+
+/**
+ * Motivo que se guarda en cada renglón de la compra (`motivoPrecioBajoCosto`): el que escribió
+ * el operador o, si corrigió el precio aquí, el registro de la corrección. Así el servidor, que
+ * revisa antes de que el POS guarde los precios nuevos, no lo marca como pendiente.
+ */
+export function motivoParaGuardar(item: LocalPurchaseItem): string | undefined {
+  if (motivoValido(item.motivoBajoCosto)) return item.motivoBajoCosto!.trim().slice(0, 300);
+  const costo = itemCostoMasAlto(item);
+  const corrigioMostrador = item.precioMostradorNuevo != null && item.precioMostradorNuevo >= costo;
+  const corrigioMiembro = cambiaPrecioCatalogo(item) && itemCostoParaCatalogo(item) >= costo;
+  if (!corrigioMostrador && !corrigioMiembro) return undefined;
+  const partes = [
+    corrigioMostrador ? `mostrador ${item.precioMostradorNuevo!.toFixed(2)}` : null,
+    corrigioMiembro ? `miembro ${itemCostoParaCatalogo(item).toFixed(2)}` : null,
+  ].filter(Boolean);
+  return `Precio corregido en esta compra: ${partes.join(", ")} (sin IVA)`;
+}
+
 /**
  * Pone en los renglones el último costo de ese proveedor (o el del catálogo si nunca se le ha
  * comprado), sin tocar los que el operador ya tecleó.

@@ -116,6 +116,53 @@ export function newIdemKey(): string {
 export const postStockSale = (ventaDocumentId: string) =>
   post<StockOpResult>("/sale", { ventaDocumentId });
 
+// ── Venta bajo costo ────────────────────────────────────────────────────────────────────────
+// El servidor compara el precio sin IVA de cada línea con el costo del lote que va a salir (o
+// el último costo). Solo lectura; el descuento sigue siendo `/sale`.
+
+export type EstadoCosto = "ok" | "bajo-costo" | "sin-costo" | "costo-dudoso";
+
+export interface LineaParaRevisar {
+  productDocumentId: string;
+  quantity: number;
+  /** Precio final por pieza, con IVA (el mismo que se cobra). */
+  unitPrice: number;
+  tax: string;
+  lotDocumentId?: string | null;
+}
+
+export interface LineaRevisada {
+  idx: number;
+  productDocumentId: string;
+  productName: string | null;
+  estado: EstadoCosto;
+  precioSinIva: number;
+  costo: number | null;
+  minimoSinIva: number | null;
+  minimoConIva: number | null;
+  origenCosto: "lote" | "ultima-compra" | "lote-y-ultima-compra" | null;
+}
+
+export interface RevisionCostos {
+  lineas: LineaRevisada[];
+  requiereAutorizacion: boolean;
+}
+
+export const revisarCostos = (pharmacy: string | null, lines: LineaParaRevisar[]) =>
+  post<RevisionCostos>("/revisar-costos", { pharmacy, lines });
+
+/**
+ * Pide la autorización del encargado. La clave viaja solo en esta llamada (HTTPS) y no se
+ * guarda en ningún lado; el servidor devuelve una autorización firmada que va en la venta.
+ */
+export const autorizarBajoCosto = (input: {
+  identifier: string;
+  password: string;
+  motivo: string;
+  pharmacy: string | null;
+  lines: LineaParaRevisar[];
+}) => post<{ token: string | null; autorizoNombre?: string; lineas: LineaRevisada[] }>("/autorizar-bajo-costo", input);
+
 /**
  * Reparto por lote de cada línea de la venta (por posición; `null` en servicios). Solo viene en
  * la primera aplicación: un reintento duplicado no trae `result`. `runOrQueue` tipa el resultado

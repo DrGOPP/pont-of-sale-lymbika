@@ -40,6 +40,13 @@ export interface LocalPurchaseItem {
   opcionPrecio?: OpcionPrecioCatalogo;
   /** Precio tecleado a mano; solo cuenta con la opción "otro". */
   costoCatalogo?: number;
+  /**
+   * Precio de mostrador sin IVA nuevo, tecleado porque el costo de esta compra lo dejó abajo.
+   * `undefined` = no se cambia.
+   */
+  precioMostradorNuevo?: number;
+  /** Por qué se deja un precio abajo del costo nuevo (sin él no se confirma). */
+  motivoBajoCosto?: string;
   /** Último costo de cada proveedor. `undefined` = cargando, `null` = no se pudo cargar. */
   costosProveedor?: CostoProveedor[] | null;
   lotes: LoteRow[];

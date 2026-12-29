@@ -17,9 +17,11 @@ interface CartTotalsProps {
   /** Columna en dólares; se oculta en farmacias que no aceptan USD. */
   showUSD?: boolean;
   onCheckout: () => void;
+  /** Revisando costos antes de abrir el cobro: el botón espera y no se puede tocar dos veces. */
+  cobrando?: boolean;
 }
 
-export function CartTotals({ subtotal, total, ahorro, priceMode, ivaBreakdown, tipoCambio, showUSD = true, onCheckout }: CartTotalsProps) {
+export function CartTotals({ subtotal, total, ahorro, priceMode, ivaBreakdown, tipoCambio, showUSD = true, onCheckout, cobrando = false }: CartTotalsProps) {
   const membershipName = useMembershipName();
   const usd = (amount: number, className: string) =>
     showUSD && <span className={`text-right tabular-nums ${className}`}>{fmtMoney(amount / tipoCambio)}</span>;
@@ -67,8 +69,9 @@ export function CartTotals({ subtotal, total, ahorro, priceMode, ivaBreakdown, t
       <Button
         className="mt-3 h-12 w-full bg-primary text-primary-foreground text-base font-semibold hover:bg-primary/90"
         onClick={(e) => { e.stopPropagation(); onCheckout(); }}
+        disabled={cobrando}
       >
-        Cobrar — {fmtMoney(total)}
+        {cobrando ? "Revisando costos…" : `Cobrar — ${fmtMoney(total)}`}
       </Button>
     </div>
   );
