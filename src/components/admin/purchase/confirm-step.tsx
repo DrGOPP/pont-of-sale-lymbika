@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { AlertTriangle, Loader2 } from "lucide-react";
 import { ProveedorType } from "@/types/proveedor";
 import { LocalPurchaseItem } from "./types";
-import { ETIQUETA_PRECIO_CATALOGO, cambiaPrecioCatalogo, itemCostoParaCatalogo, itemQuantity, itemTotalLine } from "./helpers";
+import { ETIQUETA_PRECIO_CATALOGO, cambiaPrecioCatalogo, itemCostoParaCatalogo, itemQuantity, itemTotalLine, nuevoPrecioMostrador, quedaAbajoDelCosto } from "./helpers";
 import { fmtMoney, fmtNum } from "@/lib/format";
 
 interface ConfirmStepProps {
@@ -97,6 +97,15 @@ export function ConfirmStep({
                     ? `${fmtMoney(item.precioCatalogoActual)} (sin cambio)`
                     : "sin precio"}
               </p>
+              {nuevoPrecioMostrador(item) !== undefined && (
+                <p className="pl-3 text-xs font-medium">
+                  Precio de mostrador s/IVA: {item.precioVenta ? fmtMoney(item.precioVenta) : "sin precio"} →{" "}
+                  {fmtMoney(nuevoPrecioMostrador(item)!)}
+                </p>
+              )}
+              {quedaAbajoDelCosto(item) && (
+                <p className="pl-3 text-xs text-amber-700">Mostrador abajo del costo. Motivo: {item.motivoBajoPrecio?.trim()}</p>
+              )}
             </div>
           ))}
         </div>

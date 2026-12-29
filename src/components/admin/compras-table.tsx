@@ -90,6 +90,7 @@ interface GroupedCompraItem {
    */
   costoUniforme: boolean;
   iva?: "iva8" | "iva16" | "exento";
+  motivoBajoPrecio?: string | null;
   totalQty: number;
   totalLine: number;
   lotes: {
@@ -113,6 +114,7 @@ function groupCompraItems(items: CompraItemType[]): GroupedCompraItem[] {
         costoUnitario: it.costoUnitario,
         costoUniforme: true,
         iva: it.iva,
+        motivoBajoPrecio: it.motivoBajoPrecio,
         totalQty: 0,
         totalLine: 0,
         lotes: [],
@@ -499,6 +501,10 @@ function CompraDetailDialog({ compra, open, onClose }: CompraDetailDialogProps) 
                       {showCosts && <span className="text-sm font-medium w-20 text-right">${fmtNum(g.totalLine)}</span>}
                     </div>
                   </div>
+
+                  {g.motivoBajoPrecio && (
+                    <p className="text-xs text-amber-700">Mostrador abajo del costo. Motivo: {g.motivoBajoPrecio}</p>
+                  )}
 
                   {/* Lotes del producto */}
                   <div className="rounded-md bg-muted/40 divide-y text-xs">

@@ -10,6 +10,8 @@ export interface CompraItem {
   numeroLote?: string;
   fechaCaducidad?: string; // "YYYY-MM-DD"
   iva?: "iva8" | "iva16" | "exento";
+  /** Por qué se dejó el precio de mostrador abajo del costo. */
+  motivoBajoPrecio?: string;
 }
 
 // Component — tal como lo devuelve Strapi poblado
@@ -22,6 +24,7 @@ export interface CompraItemType {
   numeroLote?: string;
   fechaCaducidad?: string;
   iva?: "iva8" | "iva16" | "exento";
+  motivoBajoPrecio?: string | null;
   product: {
     id: number;
     documentId: string;

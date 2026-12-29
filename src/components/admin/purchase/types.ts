@@ -34,8 +34,12 @@ export interface LocalPurchaseItem {
   iva: "iva8" | "iva16" | "exento";
   /** `priceMember` del producto al agregarlo: lo que se conserva con la opción "actual". */
   precioCatalogoActual: number | null;
-  /** Precio de mostrador sin IVA, para mostrar el margen. */
+  /** Precio de mostrador sin IVA al agregar el producto. */
   precioVenta: number | null;
+  /** Precio de mostrador corregido en esta compra, sin IVA. */
+  precioVentaNuevo?: number;
+  /** Por qué se deja el precio de mostrador abajo del costo. */
+  motivoBajoPrecio?: string;
   /** Lo que eligió el operador. `undefined` = la sugerida (`opcionSugerida` en helpers.ts). */
   opcionPrecio?: OpcionPrecioCatalogo;
   /** Precio tecleado a mano; solo cuenta con la opción "otro". */

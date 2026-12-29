@@ -82,6 +82,36 @@ export function faltaOtroPrecio(item: LocalPurchaseItem): boolean {
   return opcionPrecio(item) === "otro" && !(item.costoCatalogo && item.costoCatalogo > 0);
 }
 
+/** Precio de mostrador con el que queda el producto: el corregido aquí o el del catálogo. */
+export function precioMostradorFinal(item: LocalPurchaseItem): number {
+  return item.precioVentaNuevo ?? item.precioVenta ?? 0;
+}
+
+const abajoDelCosto = (precio: number, item: LocalPurchaseItem) => precio < itemCostoMasAlto(item) - 0.001;
+
+/** El costo de esta compra supera el precio de mostrador que hay hoy en el catálogo. */
+export function costoSuperaMostrador(item: LocalPurchaseItem): boolean {
+  return abajoDelCosto(item.precioVenta ?? 0, item);
+}
+
+/** Con el precio final se vendería abajo del costo. */
+export function quedaAbajoDelCosto(item: LocalPurchaseItem): boolean {
+  return abajoDelCosto(precioMostradorFinal(item), item);
+}
+
+/** Quedaría abajo del costo y nadie dijo por qué: no se deja avanzar. */
+export function faltaResolverMostrador(item: LocalPurchaseItem): boolean {
+  return quedaAbajoDelCosto(item) && (item.motivoBajoPrecio ?? "").trim().length < 5;
+}
+
+/** Precio de mostrador por escribir en el catálogo; `undefined` = no cambia. */
+export function nuevoPrecioMostrador(item: LocalPurchaseItem): number | undefined {
+  // Si el costo se corrigió después de teclear el precio, el campo ya no se ve: no se escribe.
+  if (!costoSuperaMostrador(item)) return undefined;
+  const nuevo = item.precioVentaNuevo;
+  return nuevo && nuevo > 0 && nuevo !== item.precioVenta ? nuevo : undefined;
+}
+
 /**
  * Pone en los renglones el último costo de ese proveedor (o el del catálogo si nunca se le ha
  * comprado), sin tocar los que el operador ya tecleó.

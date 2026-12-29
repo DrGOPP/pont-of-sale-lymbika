@@ -1,6 +1,7 @@
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { CartItem } from "@/types/product";
-import { postVenta } from "@/api/postVenta";
+import { BajoCostoError, postVenta } from "@/api/postVenta";
 import { saleDispensed, type StockLevel } from "@/api/posStock";
 import { avisoStockPendiente, flushPendingStock, runOrQueue } from "@/lib/pending-stock";
 import { printReceipt } from "@/lib/print-receipt";
@@ -11,7 +12,7 @@ import type { IvaBreakdown } from "@/lib/tax";
 import { getUser } from "@/lib/auth";
 import { useCaja } from "@/lib/caja-context";
 import { useMembershipName } from "@/api/getSiteConfig";
-import type { MetodoPago } from "@/types/venta";
+import type { AutorizacionCosto, LineaBajoCosto, MetodoPago, VentaPayload } from "@/types/venta";
 
 interface UseCheckoutParams {
   items: CartItem[];
@@ -57,6 +58,42 @@ export function useCheckout({
   // La membresía cobra el 3% por tarjeta; una tarifa extra, si así se configuró.
   const conRecargo = tarifaConRecargoTarjeta(priceMode, tarifa);
 
+  // Venta detenida por precio abajo del costo, en espera del encargado; `null` = ninguna.
+  const [bajoCosto, setBajoCosto] = useState<{ lineas: LineaBajoCosto[]; error: string | null; loading: boolean } | null>(null);
+  const responder = useRef<((a: AutorizacionCosto | null) => void) | null>(null);
+
+  function pedirAutorizacion(lineas: LineaBajoCosto[], error: string | null) {
+    setBajoCosto({ lineas, error, loading: false });
+    return new Promise<AutorizacionCosto | null>((resolve) => {
+      responder.current = resolve;
+    });
+  }
+
+  function responderAutorizacion(autorizacion: AutorizacionCosto | null) {
+    if (autorizacion) setBajoCosto((prev) => prev && { ...prev, error: null, loading: true });
+    responder.current?.(autorizacion);
+    responder.current = null;
+  }
+
+  /** Registra la venta; si va abajo del costo, insiste hasta que la autoricen. `null` = la cancelaron. */
+  async function registrarVenta(payload: VentaPayload) {
+    let autorizacion: AutorizacionCosto | undefined;
+    try {
+      for (;;) {
+        try {
+          return await postVenta(payload, autorizacion);
+        } catch (err) {
+          if (!(err instanceof BajoCostoError)) throw err;
+          const respuesta = await pedirAutorizacion(err.lineas, err.rechazada ? err.message : null);
+          if (!respuesta) return null;
+          autorizacion = respuesta;
+        }
+      }
+    } finally {
+      setBajoCosto(null);
+    }
+  }
+
   async function handleConfirm(
     method: MetodoPago,
     received: number,
@@ -89,7 +126,7 @@ export function useCheckout({
     let receiptId = 0;
     let ventaDocumentId = "";
     try {
-      const created = await postVenta({
+      const created = await registrarVenta({
         fecha: new Date().toISOString(),
         subtotal,
         iva,
@@ -161,6 +198,12 @@ export function useCheckout({
           }
         }),
       });
+      if (!created) {
+        toast.info("Venta no registrada: falta la autorización por precio abajo del costo.", {
+          description: "Los productos siguen en el carrito y no se descontó inventario.",
+        });
+        return;
+      }
       receiptId = created.id;
       ventaDocumentId = created.documentId;
     } catch (err) {
@@ -233,5 +276,5 @@ export function useCheckout({
     setSaleResult({ paymentMethod: method, change: change > 0 ? change : 0, cardCharge });
   }
 
-  return { handleConfirm };
+  return { handleConfirm, bajoCosto, responderAutorizacion };
 }

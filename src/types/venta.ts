@@ -93,6 +93,21 @@ export interface VentaItemType {
   } | null;
 }
 
+/** Línea con precio abajo del costo, por pieza y sin IVA. La calcula el backend. */
+export interface LineaBajoCosto {
+  producto: string;
+  cantidad: number;
+  precio: number;
+  costo: number;
+}
+
+/** Lo que teclea el encargado. Solo viaja en la petición de la venta; nunca se guarda. */
+export interface AutorizacionCosto {
+  identifier: string;
+  password: string;
+  motivo: string;
+}
+
 export type MetodoPago = "efectivo" | "tarjeta" | "mixto" | "transfe";
 
 export interface VentaType {
@@ -127,6 +142,8 @@ export interface VentaType {
   tarifaNombre?: string | null;
   /** Aumento de la tarifa extra cobrado; `total` ya lo incluye. */
   aumentoTarifa?: number | string | null;
+  /** Quién autorizó vender abajo del costo y por qué. Lo escribe solo el backend. */
+  autorizacionCosto?: { usuario: string; motivo: string; fecha: string; lineas: LineaBajoCosto[] } | null;
   venta: VentaItemType[];
   pharmacies?: PharmacyType[] | null;
 }

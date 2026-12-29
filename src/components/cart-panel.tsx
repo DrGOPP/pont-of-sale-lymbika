@@ -8,6 +8,7 @@ import { CartItem } from "@/components/cart-item";
 import { CartPanelHeader } from "@/components/cart-panel-header";
 import { CartTotals } from "@/components/cart-totals";
 import { CheckoutDialog } from "@/components/checkout-dialog";
+import { AutorizarCostoDialog } from "@/components/checkout/autorizar-costo-dialog";
 import { SaleCompleteDialog } from "@/components/sale-complete-dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ShoppingCart, BadgePercent, ScanBarcode, Building2, Tags } from "lucide-react";
@@ -74,7 +75,7 @@ export function CartPanel({
   const { total, subtotal, iva, ahorro, getPrice, ivaBreakdown, managementFee, feeBase, aumentoTarifa } =
     useCartTotals(items, priceMode, tarifa);
 
-  const { handleConfirm } = useCheckout({
+  const { handleConfirm, bajoCosto, responderAutorizacion } = useCheckout({
     items,
     subtotal,
     iva,
@@ -245,6 +246,16 @@ export function CartPanel({
         allowTransfe={posConfig.pagoTransferencia}
         onConfirm={handleConfirm}
       />
+
+      {bajoCosto && (
+        <AutorizarCostoDialog
+          lineas={bajoCosto.lineas}
+          error={bajoCosto.error}
+          loading={bajoCosto.loading}
+          onAutorizar={responderAutorizacion}
+          onCancelar={() => responderAutorizacion(null)}
+        />
+      )}
     </aside>
   );
 }

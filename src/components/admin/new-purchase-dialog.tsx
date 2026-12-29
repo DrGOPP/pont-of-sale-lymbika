@@ -34,6 +34,8 @@ import {
   comprasTotal,
   ivaToImpuestoProducto,
   ivaDesdeProducto,
+  nuevoPrecioMostrador,
+  quedaAbajoDelCosto,
 } from "./purchase/helpers";
 import { SupplierStep, DESTINO_BODEGA } from "./purchase/supplier-step";
 import { ItemsStep } from "./purchase/items-step";
@@ -239,6 +241,14 @@ export function NewPurchaseDialog({
     updateItem(idx, { opcionPrecio: value });
   }
 
+  function handleChangePrecioVenta(idx: number, value: string) {
+    updateItem(idx, { precioVentaNuevo: value.trim() === "" ? undefined : Math.max(0, parseFloat(value) || 0) });
+  }
+
+  function handleChangeMotivo(idx: number, value: string) {
+    updateItem(idx, { motivoBajoPrecio: value });
+  }
+
   function handleChangeLoteCaducidad(itemIdx: number, loteIdx: number, value: string) {
     updateLote(itemIdx, loteIdx, { fechaCaducidad: value || undefined });
   }
@@ -269,6 +279,7 @@ export function NewPurchaseDialog({
           totalLine: loteTotalLine(lote, item.iva),
           ...(lote.numeroLote.trim() ? { numeroLote: lote.numeroLote.trim() } : {}),
           ...(lote.fechaCaducidad ? { fechaCaducidad: lote.fechaCaducidad } : {}),
+          ...(quedaAbajoDelCosto(item) ? { motivoBajoPrecio: item.motivoBajoPrecio?.trim() } : {}),
         }))
       );
 
@@ -299,7 +310,9 @@ export function NewPurchaseDialog({
       let motivo = "";
       for (const item of items) {
         try {
+          const mostrador = nuevoPrecioMostrador(item);
           await patchProduct(item.product, {
+            ...(mostrador !== undefined ? { price: mostrador } : {}),
             ...(cambiaPrecioCatalogo(item) ? { priceMember: itemCostoParaCatalogo(item) } : {}),
             impuesto: ivaToImpuestoProducto(item.iva),
           });
@@ -383,6 +396,8 @@ export function NewPurchaseDialog({
             onChangeLoteCosto={handleChangeLoteCosto}
             onChangeCostoCatalogo={handleChangeCostoCatalogo}
             onChangeOpcionPrecio={handleChangeOpcionPrecio}
+            onChangePrecioVenta={handleChangePrecioVenta}
+            onChangeMotivo={handleChangeMotivo}
             onChangeIva={handleChangeIva}
             onAddLote={handleAddLote}
             onRemoveLote={handleRemoveLote}

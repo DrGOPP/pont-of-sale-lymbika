@@ -12,7 +12,11 @@ import { LocalPurchaseItem, OpcionPrecioCatalogo } from "./types";
 import {
   ETIQUETA_PRECIO_CATALOGO,
   comprasTotal,
+  costoSuperaMostrador,
   faltaOtroPrecio,
+  faltaResolverMostrador,
+  precioMostradorFinal,
+  quedaAbajoDelCosto,
   itemCostoMasAlto,
   itemQuantity,
   itemTotalLine,
@@ -28,6 +32,8 @@ interface ItemsStepProps {
   onChangeLoteCosto: (itemIdx: number, loteIdx: number, value: string) => void;
   onChangeCostoCatalogo: (idx: number, value: string) => void;
   onChangeOpcionPrecio: (idx: number, value: OpcionPrecioCatalogo) => void;
+  onChangePrecioVenta: (idx: number, value: string) => void;
+  onChangeMotivo: (idx: number, value: string) => void;
   onChangeIva: (idx: number, value: "iva8" | "iva16" | "exento") => void;
   onAddLote: (idx: number) => void;
   onRemoveLote: (itemIdx: number, loteIdx: number) => void;
@@ -57,6 +63,8 @@ export function ItemsStep({
   onChangeLoteCosto,
   onChangeCostoCatalogo,
   onChangeOpcionPrecio,
+  onChangePrecioVenta,
+  onChangeMotivo,
   onChangeIva,
   onAddLote,
   onRemoveLote,
@@ -232,6 +240,13 @@ export function ItemsStep({
                   onOpcion={(v) => onChangeOpcionPrecio(idx, v)}
                   onOtro={(v) => onChangeCostoCatalogo(idx, v)}
                 />
+                {costoSuperaMostrador(item) && (
+                  <MostradorAbajoDelCosto
+                    item={item}
+                    onPrecio={(v) => onChangePrecioVenta(idx, v)}
+                    onMotivo={(v) => onChangeMotivo(idx, v)}
+                  />
+                )}
               </div>
             ))}
           </div>
@@ -246,7 +261,7 @@ export function ItemsStep({
 
       <DialogFooter>
         <Button variant="outline" onClick={onBack}>Atrás</Button>
-        <Button onClick={onNext} disabled={items.length === 0 || items.some(faltaOtroPrecio)}>
+        <Button onClick={onNext} disabled={items.length === 0 || items.some((i) => faltaOtroPrecio(i) || faltaResolverMostrador(i))}>
           Siguiente
         </Button>
       </DialogFooter>
@@ -276,6 +291,51 @@ function ComparacionProveedores({ item, proveedorDocId }: { item: LocalPurchaseI
   );
 }
 
+/** El costo rebasó el precio de mostrador: se corrige aquí o se anota por qué se deja así. */
+function MostradorAbajoDelCosto({
+  item,
+  onPrecio,
+  onMotivo,
+}: {
+  item: LocalPurchaseItem;
+  onPrecio: (value: string) => void;
+  onMotivo: (value: string) => void;
+}) {
+  const pendiente = quedaAbajoDelCosto(item);
+  return (
+    <div className="space-y-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+      <p>
+        {item.precioVenta
+          ? `El precio de mostrador (${fmtMoney(item.precioVenta)} sin IVA) queda abajo del costo (${fmtMoney(itemCostoMasAlto(item))}).`
+          : "El producto no tiene precio de mostrador."}{" "}
+        Corrige el precio o anota el motivo para continuar.
+      </p>
+      <label className="flex items-center gap-2">
+        <span title="Cambia el precio en todas las sucursales y en la tienda en línea">Nuevo precio de mostrador sin IVA</span>
+        <Input
+          type="number"
+          min={0}
+          step={0.01}
+          value={item.precioVentaNuevo ?? ""}
+          onChange={(e) => onPrecio(e.target.value)}
+          placeholder="0.00"
+          className="h-7 w-24 bg-background px-1 text-center text-sm"
+        />
+      </label>
+      {pendiente && (
+        <Input
+          value={item.motivoBajoPrecio ?? ""}
+          onChange={(e) => onMotivo(e.target.value)}
+          placeholder="O motivo para dejarlo abajo del costo"
+          aria-label="Motivo para dejar el precio abajo del costo"
+          maxLength={250}
+          className="h-7 bg-background px-2 text-sm"
+        />
+      )}
+    </div>
+  );
+}
+
 /** Con qué precio queda el producto en el catálogo. Es también el de membresía, por eso se elige. */
 function PrecioCatalogo({
   item,
@@ -291,7 +351,7 @@ function PrecioCatalogo({
   const compraNoCambia = !!item.precioCatalogoActual && (costo === 0 || costo === item.precioCatalogoActual);
   const opcion = opcionPrecio(item);
   const elegida = compraNoCambia && opcion === "compra" ? "actual" : opcion;
-  const margen = costo > 0 ? margenMostrador(item.precioVenta, costo) : null;
+  const margen = costo > 0 ? margenMostrador(precioMostradorFinal(item), costo) : null;
   const opciones: { value: OpcionPrecioCatalogo; label: string }[] = [
     // Sin precio en el catálogo no hay nada que mantener.
     ...(item.precioCatalogoActual
