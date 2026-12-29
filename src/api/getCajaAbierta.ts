@@ -3,11 +3,11 @@
 import { useState, useEffect, useCallback } from "react";
 import { CajaType } from "@/types/caja";
 import { authFetch } from "@/lib/auth";
+import { inicioDiaOperativo } from "@/lib/dia-operativo";
 
 export async function fetchCajaAbierta(pharmacyDocumentId?: string): Promise<CajaType | null> {
-  const hoy = new Date();
-  hoy.setHours(0, 0, 0, 0);
-  const fechaDesde = hoy.toISOString();
+  // No la medianoche del navegador: ver lib/dia-operativo.ts.
+  const fechaDesde = inicioDiaOperativo().toISOString();
   // La farmacia trae su configuración (tarifas, pagos), su marca (color y logos, solo la url),
   // sus tarifas extra y sus consultas asignadas (solo el documentId, para filtrar el catálogo).
   let url =

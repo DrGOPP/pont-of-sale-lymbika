@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "validar-margen": "node scripts/validar-margen.mjs"
+    "validar-margen": "node scripts/validar-margen.mjs",
+    "test": "node scripts/pruebas/correr.mjs"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

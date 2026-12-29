@@ -1,9 +1,11 @@
 import { authFetch } from "@/lib/auth";
 import { patchCaja } from "@/api/patchCaja";
+import { inicioDiaOperativo } from "@/lib/dia-operativo";
 
 export async function autoCloseCajas(pharmacyId: string): Promise<void> {
-  const hoy = new Date();
-  hoy.setHours(0, 0, 0, 0);
+  // Solo lo abierto antes del día de TODAS las farmacias: desde Juárez no se cierra en ceros
+  // una caja de Delicias abierta después de su medianoche (lib/dia-operativo.ts).
+  const hoy = inicioDiaOperativo();
 
   const url =
     `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/cajas-pos` +
