@@ -6,6 +6,9 @@ import { toast } from "sonner";
 import { revisarCostos, type LineaParaRevisar, type LineaRevisada } from "@/api/posStock";
 import { BajoCostoDialog } from "@/components/bajo-costo-dialog";
 import { huellaLineas, lineasParaRevisar, paraRevisar } from "@/lib/bajo-costo";
+import { getRecetasPendientes, type RecetaConsulta } from "@/api/recetasConsulta";
+import { RecetaAvisoDialog } from "@/components/receta-aviso-dialog";
+import { confirmarReceta, type EstadoReceta, type RecetaEnCarrito } from "@/lib/receta-vigente";
 import { useMembershipName } from "@/api/getSiteConfig";
 import { CartItem as CartItemType, cartItemKey, ProductType } from "@/types/product";
 import { CartItem } from "@/components/cart-item";
@@ -43,6 +46,12 @@ interface CartPanelProps {
   onClose?: () => void;
   onAddCart?: () => void;
   cartNumber: number;
+  /** Receta del doctor cargada en este carrito; sin receta el cobro sigue igual que siempre. */
+  receta?: RecetaEnCarrito;
+  /** La receta fue retirada: quitarla del carrito (y el carrito se vacía). */
+  onQuitarReceta?: () => void;
+  /** La receta cambió: vaciar el carrito y cargar la versión nueva. */
+  onRecargarReceta?: (nueva: RecetaConsulta) => void;
 }
 
 export function CartPanel({
@@ -62,6 +71,9 @@ export function CartPanel({
   onClose,
   onAddCart,
   cartNumber,
+  receta,
+  onQuitarReceta,
+  onRecargarReceta,
 }: CartPanelProps) {
   const { caja, posConfig } = useCaja();
   const membershipName = useMembershipName();
@@ -91,7 +103,27 @@ export function CartPanel({
   // Una autorización solo vale para el carrito tal como se autorizó.
   const tokenVigente = autorizacion && autorizacion.huella === huellaActual ? autorizacion.token : null;
 
+  // ── Receta del doctor ──
+  // Antes de cobrar se vuelve a preguntar si sigue pendiente y sin cambios.
+  const [avisoReceta, setAvisoReceta] = useState<Exclude<EstadoReceta, { estado: "vigente" }> | null>(null);
+
   async function iniciarCobro() {
+    if (revisandoRef.current) return;
+    if (receta) {
+      revisandoRef.current = true;
+      setRevisando(true);
+      const r = await confirmarReceta(receta, caja?.pharmacy?.documentId ?? null, getRecetasPendientes);
+      revisandoRef.current = false;
+      setRevisando(false);
+      if (r.estado !== "vigente") {
+        setAvisoReceta(r);
+        return;
+      }
+    }
+    await revisarCostosYCobrar();
+  }
+
+  async function revisarCostosYCobrar() {
     if (revisandoRef.current) return;
     if (lineasCosto.length === 0 || (autorizacion && autorizacion.huella === huellaActual)) {
       setCheckoutOpen(true);
@@ -275,6 +307,26 @@ export function CartPanel({
           />
         </>
       )}
+
+      <RecetaAvisoDialog
+        aviso={avisoReceta}
+        folio={receta?.folio ?? ""}
+        onCerrar={() => setAvisoReceta(null)}
+        onQuitar={() => {
+          setAvisoReceta(null);
+          onQuitarReceta?.();
+          onClear();
+        }}
+        onRecargar={() => {
+          const nueva = avisoReceta?.estado === "cambio" ? avisoReceta.nueva : null;
+          setAvisoReceta(null);
+          if (nueva) onRecargarReceta?.(nueva);
+        }}
+        onCobrarConfirmado={() => {
+          setAvisoReceta(null);
+          void revisarCostosYCobrar();
+        }}
+      />
 
       <BajoCostoDialog
         open={revision !== null}
