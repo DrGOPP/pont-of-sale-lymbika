@@ -55,6 +55,8 @@ export interface CompraType {
 
 // Payload para crear/actualizar una compra
 export interface CompraPayload {
+  /** Llave de la captura: el backend no guarda dos veces la misma. */
+  opKey: string;
   fecha: string;
   total: number;
   operador: string;

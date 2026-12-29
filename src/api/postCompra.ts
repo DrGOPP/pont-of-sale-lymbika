@@ -14,10 +14,21 @@ export async function postCompra(
     },
   };
 
-  const res = await authFetch(url, {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
+  // Sin respuesta (o con un 5xx del proxy) no se sabe si la compra quedó. Reintentar en la misma
+  // ventana es seguro por el `opKey`; cerrarla y capturar de nuevo sí la duplicaría.
+  const sinConfirmar =
+    "No se pudo confirmar si la compra se guardó. No cierres esta ventana ni la captures de nuevo: revisa la conexión y vuelve a dar Confirmar, no se duplicará.";
+  let res: Response;
+  try {
+    res = await authFetch(url, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    if (err instanceof TypeError) throw new Error(sinConfirmar);
+    throw err;
+  }
+  if (res.status >= 500) throw new Error(sinConfirmar);
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => null);

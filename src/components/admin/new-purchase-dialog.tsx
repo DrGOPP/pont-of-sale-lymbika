@@ -14,6 +14,7 @@ import { CompraItem } from "@/types/compra";
 import { useGetProveedores } from "@/api/getProveedores";
 import { postUpload } from "@/api/postUpload";
 import { postCompra } from "@/api/postCompra";
+import { newIdemKey } from "@/api/posStock";
 import { patchProduct } from "@/api/patchProduct";
 import { fetchComprasDeProducto } from "@/api/getComprasDeProducto";
 import { costosPorProveedor, type CostoProveedor } from "@/lib/costos-proveedor";
@@ -70,6 +71,8 @@ export function NewPurchaseDialog({
   // Los costos llegan después de agregar el producto: al aplicarlos se usa el proveedor de ese
   // momento, no el que había cuando se pidieron.
   const proveedorRef = useRef("");
+  // Una llave por captura: confirmar otra vez la misma ventana no guarda otra compra.
+  const opKey = useRef(newIdemKey());
   const [localProveedores, setLocalProveedores] = useState<ProveedorType[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [notas, setNotas] = useState("");
@@ -109,6 +112,7 @@ export function NewPurchaseDialog({
 
   function resetDialog() {
     setStep("proveedor");
+    opKey.current = newIdemKey();
     proveedorRef.current = "";
     setProveedorDocId("");
     setLocalProveedores([]);
@@ -270,6 +274,7 @@ export function NewPurchaseDialog({
 
       const compraDocId = await postCompra(
         {
+          opKey: opKey.current,
           fecha: new Date().toISOString(),
           total,
           operador,
