@@ -11,8 +11,9 @@ export interface AuthUser {
 export function saveAuth(jwt: string, user: AuthUser) {
   localStorage.setItem(TOKEN_KEY, jwt);
   localStorage.setItem(USER_KEY, JSON.stringify(user));
-  // Also set cookie for middleware route protection
-  document.cookie = `${TOKEN_KEY}=${jwt}; path=/; max-age=${60 * 60 * 8}`; // 8 hours
+  // La cookie es la que deja pasar a las rutas (proxy.ts). 12 h para que cubra un turno completo:
+  // con 8 vencía a media jornada y «Admin» mandaba a /login con la caja todavía abierta.
+  document.cookie = `${TOKEN_KEY}=${jwt}; path=/; max-age=${60 * 60 * 12}`;
 }
 
 export function getToken(): string | null {
