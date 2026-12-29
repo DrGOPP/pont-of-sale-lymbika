@@ -286,30 +286,48 @@ export function NewPurchaseDialog({
       // (a la bodega mientras el stock por farmacia no esté activo). Si falla queda en la cola;
       // el backend no ingresa dos veces la misma compra.
       const stock = await runOrQueue("purchase", compraDocId, "Compra");
+
+      // Costo y tasa de IVA del catálogo: siguen por el PUT normal del producto.
+      // La compra ya está guardada: un fallo aquí se avisa, pero no puede dejar el diálogo abierto
+      // con error, porque al volver a confirmar se registraba otra compra igual.
+      const sinActualizar: string[] = [];
+      let motivo = "";
+      for (const item of items) {
+        try {
+          await patchProduct(item.product, {
+            ...(cambiaPrecioCatalogo(item) ? { priceMember: itemCostoParaCatalogo(item) } : {}),
+            impuesto: ivaToImpuestoProducto(item.iva),
+          });
+        } catch (err) {
+          sinActualizar.push(item.productName);
+          motivo = err instanceof Error ? err.message : "Error desconocido";
+        }
+      }
+      if (sinActualizar.length > 0) {
+        toast.warning("La compra sí se registró, pero faltó actualizar productos", {
+          description: `No la captures otra vez. Revisa precio e IVA en Productos de: ${sinActualizar.join(", ")}. Motivo: ${motivo}`,
+          duration: 15000,
+        });
+      }
+
+      // Al final para que quede encima: es el aviso más grave de los dos.
       if (!stock) {
         const aviso = avisoStockPendiente("purchase", compraDocId);
         toast[aviso.permanente ? "error" : "warning"](aviso.titulo, { description: aviso.descripcion, duration: 15000 });
       }
 
-      // Costo y tasa de IVA del catálogo: siguen por el PUT normal del producto.
-      const updatedItems: { productId: number; quantity: number }[] = [];
-      for (const item of items) {
-        await patchProduct(item.product, {
-          ...(cambiaPrecioCatalogo(item) ? { priceMember: itemCostoParaCatalogo(item) } : {}),
-          impuesto: ivaToImpuestoProducto(item.iva),
-        });
-        updatedItems.push({ productId: item.productId, quantity: itemQuantity(item) });
-      }
-
-      const totalUnidades = updatedItems.reduce((sum, i) => sum + i.quantity, 0);
+      const totalUnidades = items.reduce((sum, i) => sum + itemQuantity(i), 0);
       const lotesCreados = items.reduce(
         (sum, i) => sum + i.lotes.filter((l) => l.numeroLote.trim()).length,
         0
       );
-      toast.success("Compra registrada", {
-        description: `${updatedItems.length} producto(s) · ${totalUnidades} unidad(es)` +
-          (lotesCreados > 0 ? ` · ${lotesCreados} lote(s)` : ""),
-      });
+      // Solo si todo salió bien: los avisos se apilan y el verde tapaba al de "no la captures otra vez".
+      if (stock && sinActualizar.length === 0) {
+        toast.success("Compra registrada", {
+          description: `${items.length} producto(s) · ${totalUnidades} unidad(es)` +
+            (lotesCreados > 0 ? ` · ${lotesCreados} lote(s)` : ""),
+        });
+      }
 
       onCompraComplete();
       handleClose();
