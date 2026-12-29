@@ -15,6 +15,8 @@ interface AutorizarCostoDialogProps {
   /** Por qué se rechazó el intento anterior (contraseña incorrecta, sin permiso…). */
   error: string | null;
   loading: boolean;
+  /** `true` al abrir el cobro; `false` si se detectó hasta registrar la venta. */
+  antesDeCobrar: boolean;
   onAutorizar: (autorizacion: AutorizacionCosto) => void;
   onCancelar: () => void;
 }
@@ -24,7 +26,7 @@ interface AutorizarCostoDialogProps {
  * el costo es el backend; no cambia la sesión del cajero. Se monta solo mientras se necesita,
  * así la contraseña no queda en memoria para la siguiente venta.
  */
-export function AutorizarCostoDialog({ lineas, error, loading, onAutorizar, onCancelar }: AutorizarCostoDialogProps) {
+export function AutorizarCostoDialog({ lineas, error, loading, antesDeCobrar, onAutorizar, onCancelar }: AutorizarCostoDialogProps) {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [motivo, setMotivo] = useState("");
@@ -58,7 +60,8 @@ export function AutorizarCostoDialog({ lineas, error, loading, onAutorizar, onCa
             ))}
           </ul>
           <p className="text-sm text-muted-foreground">
-            La venta todavía no se registra. Un encargado puede autorizarla con su usuario; queda guardado quién y por qué.
+            {antesDeCobrar ? "Todavía no le cobres al cliente. Corrige el precio en el carrito o pide que un" : "La venta todavía no se registra. Un"}{" "}
+            encargado {antesDeCobrar ? "la autorice" : "puede autorizarla"} con su usuario; queda guardado quién y por qué.
           </p>
           <div className="space-y-1.5">
             <Label htmlFor="aut-motivo">Motivo</Label>
@@ -84,11 +87,11 @@ export function AutorizarCostoDialog({ lineas, error, loading, onAutorizar, onCa
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onCancelar} disabled={loading}>
-              Cancelar venta
+              {antesDeCobrar ? "Volver al carrito" : "Cancelar venta"}
             </Button>
             <Button type="submit" disabled={!completo || loading}>
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Autorizar y cobrar
+              {antesDeCobrar ? "Autorizar" : "Autorizar y cobrar"}
             </Button>
           </DialogFooter>
         </form>

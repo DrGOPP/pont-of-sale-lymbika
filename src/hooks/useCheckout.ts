@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { CartItem } from "@/types/product";
-import { BajoCostoError, postVenta } from "@/api/postVenta";
+import { BajoCostoError, postVenta, revisarCosto } from "@/api/postVenta";
 import { saleDispensed, type StockLevel } from "@/api/posStock";
 import { avisoStockPendiente, flushPendingStock, runOrQueue } from "@/lib/pending-stock";
 import { printReceipt } from "@/lib/print-receipt";
@@ -13,6 +13,9 @@ import { getUser } from "@/lib/auth";
 import { useCaja } from "@/lib/caja-context";
 import { useMembershipName } from "@/api/getSiteConfig";
 import type { AutorizacionCosto, LineaBajoCosto, MetodoPago, VentaPayload } from "@/types/venta";
+
+/** Lo que se espera la revisión previa antes de dejar cobrar sin ella. */
+const ESPERA_REVISION_MS = 6000;
 
 interface UseCheckoutParams {
   items: CartItem[];
@@ -59,11 +62,22 @@ export function useCheckout({
   const conRecargo = tarifaConRecargoTarjeta(priceMode, tarifa);
 
   // Venta detenida por precio abajo del costo, en espera del encargado; `null` = ninguna.
-  const [bajoCosto, setBajoCosto] = useState<{ lineas: LineaBajoCosto[]; error: string | null; loading: boolean } | null>(null);
+  const [bajoCosto, setBajoCosto] = useState<{
+    lineas: LineaBajoCosto[];
+    error: string | null;
+    loading: boolean;
+    /** Se detectó al abrir el cobro: el cliente todavía no paga. */
+    antesDeCobrar: boolean;
+  } | null>(null);
+  // Revisión previa en curso: mientras, no se puede confirmar el pago.
+  const [revisando, setRevisando] = useState(false);
+  const revision = useRef<AbortController | null>(null);
+  // Autorización dada al abrir el cobro. Vive solo hasta que se cierra: incluye la contraseña.
+  const autorizada = useRef<AutorizacionCosto | undefined>(undefined);
   const responder = useRef<((a: AutorizacionCosto | null) => void) | null>(null);
 
-  function pedirAutorizacion(lineas: LineaBajoCosto[], error: string | null) {
-    setBajoCosto({ lineas, error, loading: false });
+  function pedirAutorizacion(lineas: LineaBajoCosto[], error: string | null, antesDeCobrar = false) {
+    setBajoCosto({ lineas, error, loading: false, antesDeCobrar });
     return new Promise<AutorizacionCosto | null>((resolve) => {
       responder.current = resolve;
     });
@@ -75,9 +89,61 @@ export function useCheckout({
     responder.current = null;
   }
 
+  function cerrarCobro() {
+    revision.current?.abort();
+    revision.current = null;
+    autorizada.current = undefined;
+    setRevisando(false);
+    setCheckoutOpen(false);
+  }
+
+  /**
+   * Abre el cobro y, a la vez, pregunta si algo va abajo del costo, para resolverlo antes de
+   * recibir el dinero. Si no hay respuesta deja cobrar: el backend revisa otra vez al registrar.
+   */
+  async function abrirCobro() {
+    revision.current?.abort();
+    autorizada.current = undefined;
+    setCheckoutOpen(true);
+    if (!items.some((i) => i.type === "product")) return;
+
+    const control = new AbortController();
+    revision.current = control;
+    setRevisando(true);
+    const limite = setTimeout(() => control.abort(), ESPERA_REVISION_MS);
+    const venta = { pharmacies: caja?.pharmacy?.documentId, venta: lineasVenta() };
+    try {
+      let lineas = await revisarCosto(venta, control.signal);
+      clearTimeout(limite);
+      let error: string | null = null;
+      while (lineas.length && revision.current === control) {
+        const respuesta = await pedirAutorizacion(lineas, error, true);
+        if (!respuesta) return cerrarCobro();
+        const intento: AutorizacionCosto = { ...respuesta, lineas };
+        try {
+          lineas = await revisarCosto(venta, control.signal, intento);
+          error = null;
+          if (!lineas.length) autorizada.current = intento;
+        } catch (err) {
+          if (err instanceof BajoCostoError) lineas = err.lineas;
+          error = err instanceof BajoCostoError ? err.message : "No se pudo validar con el servidor. Intenta de nuevo.";
+        }
+      }
+    } catch (err) {
+      if (revision.current === control) console.warn("Sin revisión previa del costo:", err);
+    } finally {
+      clearTimeout(limite);
+      // Si ya se cerró o se abrió otro cobro, el estado es de ese otro.
+      if (revision.current === control || revision.current === null) {
+        setBajoCosto(null);
+        setRevisando(false);
+      }
+    }
+  }
+
   /** Registra la venta; si va abajo del costo, insiste hasta que la autoricen. `null` = la cancelaron. */
   async function registrarVenta(payload: VentaPayload) {
-    let autorizacion: AutorizacionCosto | undefined;
+    let autorizacion = autorizada.current;
     try {
       for (;;) {
         try {
@@ -86,12 +152,63 @@ export function useCheckout({
           if (!(err instanceof BajoCostoError)) throw err;
           const respuesta = await pedirAutorizacion(err.lineas, err.rechazada ? err.message : null);
           if (!respuesta) return null;
-          autorizacion = respuesta;
+          autorizacion = { ...respuesta, lineas: err.lineas };
         }
       }
     } finally {
       setBajoCosto(null);
     }
+  }
+
+  /** Líneas de la venta tal como se registran; la revisión previa manda las mismas. */
+  function lineasVenta(): VentaPayload["venta"] {
+    return items.map((item) => {
+      // Precio tecleado a mano: se congela que fue manual y cuánto valía la línea sin
+      // tocarla, para poder reportar los descuentos (quién los hizo ya va en `operador`).
+      // Solo en esas líneas, igual que la tarifa: una venta normal no depende del campo.
+      const manual =
+        item.overridePrice !== undefined
+          ? {
+              precioManual: true,
+              precioLista:
+                Math.round(itemUnitPrice({ ...item, overridePrice: undefined }, priceMode, tarifa, fronterizo) * 100) / 100,
+            }
+          : {};
+      if (item.type === "product") {
+        return {
+          type: "product" as const,
+          product: item.product.documentId,
+          service_rate: null,
+          productName: item.product.productName,
+          quantity: item.quantity,
+          unitPrice: getPrice(item),
+          totalLine: getPrice(item) * item.quantity,
+          // Snapshots del costo y la tasa: el catálogo solo recuerda la última compra, así
+          // que leerlos al exportar reescribía el pasado. `null` y nunca 0: un 0 se leería
+          // como "costó cero". El costo es provisional: al descontar, el servidor lo cambia
+          // por el de los lotes de los que salió (o el último de compra), si lo conoce.
+          unitCost: item.product.priceMember ?? null,
+          tax: itemImpuesto(item, fronterizo),
+          ...manual,
+          lotDocumentId: item.selectedLot?.documentId ?? null,
+          lotNumber: item.selectedLot?.lotNumber ?? null,
+          expirationDate: item.selectedLot?.expirationDate ?? null,
+        };
+      } else {
+        return {
+          type: "service" as const,
+          product: null,
+          service_rate: item.serviceRate.documentId,
+          productName: item.serviceRate.medical_service?.name ?? "",
+          quantity: item.quantity,
+          unitPrice: getPrice(item),
+          totalLine: getPrice(item) * item.quantity,
+          // Sin `unitCost`: un servicio no tiene costo de proveedor, igual que no tiene lote.
+          tax: itemImpuesto(item, fronterizo),
+          ...manual,
+        };
+      }
+    });
   }
 
   async function handleConfirm(
@@ -150,53 +267,7 @@ export function useCheckout({
         // normal nunca dependa de que el backend tenga los campos.
         ...(tarifa ? { tarifaNombre: tarifa.nombre, aumentoTarifa } : {}),
         pharmacies: caja?.pharmacy?.documentId,
-        venta: items.map((item) => {
-          // Precio tecleado a mano: se congela que fue manual y cuánto valía la línea sin
-          // tocarla, para poder reportar los descuentos (quién los hizo ya va en `operador`).
-          // Solo en esas líneas, igual que la tarifa: una venta normal no depende del campo.
-          const manual =
-            item.overridePrice !== undefined
-              ? {
-                  precioManual: true,
-                  precioLista:
-                    Math.round(itemUnitPrice({ ...item, overridePrice: undefined }, priceMode, tarifa, fronterizo) * 100) / 100,
-                }
-              : {};
-          if (item.type === "product") {
-            return {
-              type: "product" as const,
-              product: item.product.documentId,
-              service_rate: null,
-              productName: item.product.productName,
-              quantity: item.quantity,
-              unitPrice: getPrice(item),
-              totalLine: getPrice(item) * item.quantity,
-              // Snapshots del costo y la tasa: el catálogo solo recuerda la última compra, así
-              // que leerlos al exportar reescribía el pasado. `null` y nunca 0: un 0 se leería
-              // como "costó cero". El costo es provisional: al descontar, el servidor lo cambia
-              // por el de los lotes de los que salió (o el último de compra), si lo conoce.
-              unitCost: item.product.priceMember ?? null,
-              tax: itemImpuesto(item, fronterizo),
-              ...manual,
-              lotDocumentId: item.selectedLot?.documentId ?? null,
-              lotNumber: item.selectedLot?.lotNumber ?? null,
-              expirationDate: item.selectedLot?.expirationDate ?? null,
-            };
-          } else {
-            return {
-              type: "service" as const,
-              product: null,
-              service_rate: item.serviceRate.documentId,
-              productName: item.serviceRate.medical_service?.name ?? "",
-              quantity: item.quantity,
-              unitPrice: getPrice(item),
-              totalLine: getPrice(item) * item.quantity,
-              // Sin `unitCost`: un servicio no tiene costo de proveedor, igual que no tiene lote.
-              tax: itemImpuesto(item, fronterizo),
-              ...manual,
-            };
-          }
-        }),
+        venta: lineasVenta(),
       });
       if (!created) {
         toast.info("Venta no registrada: falta la autorización por precio abajo del costo.", {
@@ -271,10 +342,10 @@ export function useCheckout({
     });
 
     if (method !== "tarjeta" && method !== "transfe") refetchEfectivo();
-    setCheckoutOpen(false);
+    cerrarCobro();
     const cardCharge = method === "tarjeta" ? effectiveTotal : cardBase + cardSurcharge;
     setSaleResult({ paymentMethod: method, change: change > 0 ? change : 0, cardCharge });
   }
 
-  return { handleConfirm, bajoCosto, responderAutorizacion };
+  return { abrirCobro, cerrarCobro, revisando, handleConfirm, bajoCosto, responderAutorizacion };
 }

@@ -6,9 +6,10 @@ interface CheckoutActionsProps {
   onConfirm: () => void;
   canConfirm: boolean;
   isLoading: boolean;
+  revisando: boolean;
 }
 
-export function CheckoutActions({ onCancel, onConfirm, canConfirm, isLoading }: CheckoutActionsProps) {
+export function CheckoutActions({ onCancel, onConfirm, canConfirm, isLoading, revisando }: CheckoutActionsProps) {
   return (
     <div className="grid grid-cols-2 gap-3 pt-2">
       <Button variant="outline" className="h-12" onClick={onCancel}>
@@ -16,11 +17,11 @@ export function CheckoutActions({ onCancel, onConfirm, canConfirm, isLoading }: 
       </Button>
       <Button
         className="h-12 bg-primary text-primary-foreground hover:bg-primary/90"
-        disabled={!canConfirm || isLoading}
+        disabled={!canConfirm || isLoading || revisando}
         onClick={onConfirm}
       >
-        {isLoading ? <Spinner data-icon="inline-start" /> : null}
-        {isLoading ? "Procesando..." : "Confirmar Pago"}
+        {isLoading || revisando ? <Spinner data-icon="inline-start" /> : null}
+        {isLoading ? "Procesando..." : revisando ? "Revisando precios..." : "Confirmar Pago"}
       </Button>
     </div>
   );

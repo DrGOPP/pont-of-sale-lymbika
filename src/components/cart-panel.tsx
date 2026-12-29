@@ -75,7 +75,7 @@ export function CartPanel({
   const { total, subtotal, iva, ahorro, getPrice, ivaBreakdown, managementFee, feeBase, aumentoTarifa } =
     useCartTotals(items, priceMode, tarifa);
 
-  const { handleConfirm, bajoCosto, responderAutorizacion } = useCheckout({
+  const { abrirCobro, cerrarCobro, revisando, handleConfirm, bajoCosto, responderAutorizacion } = useCheckout({
     items,
     subtotal,
     iva,
@@ -219,7 +219,7 @@ export function CartPanel({
             ivaBreakdown={ivaBreakdown}
             tipoCambio={tipoCambio}
             showUSD={posConfig.pagoUSD}
-            onCheckout={() => setCheckoutOpen(true)}
+            onCheckout={abrirCobro}
           />
         </>
       )}
@@ -234,7 +234,8 @@ export function CartPanel({
 
       <CheckoutDialog
         open={checkoutOpen}
-        onClose={() => setCheckoutOpen(false)}
+        onClose={cerrarCobro}
+        revisando={revisando}
         total={total}
         tipoCambio={tipoCambio}
         isMember={priceMode === "member"}
@@ -252,6 +253,7 @@ export function CartPanel({
           lineas={bajoCosto.lineas}
           error={bajoCosto.error}
           loading={bajoCosto.loading}
+          antesDeCobrar={bajoCosto.antesDeCobrar}
           onAutorizar={responderAutorizacion}
           onCancelar={() => responderAutorizacion(null)}
         />

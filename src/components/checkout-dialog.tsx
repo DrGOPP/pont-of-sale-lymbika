@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CashInput } from "@/components/cash-input";
 import { computeCharge, type CashEntry } from "@/lib/checkout-math";
 import {
@@ -19,6 +19,8 @@ import type { PaymentMethod } from "@/components/checkout/types";
 interface CheckoutDialogProps {
   open: boolean;
   onClose: () => void;
+  /** Se está revisando que nada vaya abajo del costo: aún no se puede confirmar. */
+  revisando?: boolean;
   total: number;
   tipoCambio: number;
   isMember?: boolean;
@@ -46,6 +48,7 @@ interface CheckoutDialogProps {
 export function CheckoutDialog({
   open,
   onClose,
+  revisando = false,
   total,
   tipoCambio,
   isMember,
@@ -70,6 +73,11 @@ export function CheckoutDialog({
     setEntries([]);
     setNota("");
   }
+
+  // También se cierra desde fuera (al no autorizar el precio): lo capturado no pasa a otro cobro.
+  useEffect(() => {
+    if (!open) resetState();
+  }, [open]);
 
   async function handleConfirm() {
     setIsLoading(true);
@@ -132,6 +140,7 @@ export function CheckoutDialog({
           onConfirm={handleConfirm}
           canConfirm={canConfirm}
           isLoading={isLoading}
+          revisando={revisando}
         />
       </DialogContent>
     </Dialog>

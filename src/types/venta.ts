@@ -106,6 +106,8 @@ export interface AutorizacionCosto {
   identifier: string;
   password: string;
   motivo: string;
+  /** Lo que vio al autorizar. Si al registrar ya no coincide, el backend lo vuelve a pedir. */
+  lineas?: LineaBajoCosto[];
 }
 
 export type MetodoPago = "efectivo" | "tarjeta" | "mixto" | "transfe";
