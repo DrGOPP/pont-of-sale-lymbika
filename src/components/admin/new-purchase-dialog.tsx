@@ -18,12 +18,13 @@ import { newIdemKey } from "@/api/posStock";
 import { patchProduct } from "@/api/patchProduct";
 import { fetchComprasDeProducto } from "@/api/getComprasDeProducto";
 import { costosPorProveedor, type CostoProveedor } from "@/lib/costos-proveedor";
-import { fetchProductosPor } from "@/api/getProductosCompra";
+import { fetchProductosPor, fetchProductosPorNombre } from "@/api/getProductosCompra";
 import { fetchCompraPorCfdi } from "@/api/getCompraPorCfdi";
 import { CfdiError, esXml, leerCfdi, variantesDeCodigo } from "@/lib/cfdi";
 import { enParalelo } from "@/lib/en-paralelo";
 import { borrarBorrador, guardarBorrador, leerBorrador } from "@/lib/borrador-compra";
 import { productoRecordado, proveedorDeFactura, recordarRelaciones } from "@/lib/relaciones-proveedor";
+import { sugerirProducto, terminosDeBusqueda } from "@/lib/sugerir-producto";
 import { productImpuesto } from "@/lib/pricing";
 import { Button } from "@/components/ui/button";
 import { fetchPharmacies } from "@/api/getPharmacies";
@@ -125,6 +126,8 @@ export function NewPurchaseDialog({
   const [items, setItems] = useState<LocalPurchaseItem[]>([]);
   const [factura, setFactura] = useState<FacturaCargada | null>(null);
   const [pendientes, setPendientes] = useState<PendienteFactura[]>([]);
+  // Fuera del borrador: traen precio e IVA del catálogo, que al retomar ya pueden ser otros.
+  const [sugerencias, setSugerencias] = useState<Record<string, ProductType>>({});
   const [leyendoFactura, setLeyendoFactura] = useState(false);
   const [archivoPerdido, setArchivoPerdido] = useState<string | null>(null);
   const [compraGuardada, setCompraGuardada] = useState<string | null>(null);
@@ -186,6 +189,7 @@ export function NewPurchaseDialog({
       setCompraGuardada(b.compraGuardada);
       setRetomada(true);
       void actualizarDesdeCatalogo(b.items);
+      void cargarSugerencias(b.pendientes);
     }
     setBorradorListo(true);
     // Solo al abrir: después manda lo que está en pantalla.
@@ -240,6 +244,26 @@ export function NewPurchaseDialog({
       })
     );
     await enParalelo(previos.filter((i) => !i.costosProveedor), 4, (i) => cargarCostos(i.product));
+  }
+
+  /** Producto probable de cada renglón sin código. Si falla, se eligen buscándolos. */
+  async function cargarSugerencias(porRelacionar: PendienteFactura[]) {
+    if (porRelacionar.length === 0) return;
+    const captura = opKey.current;
+    try {
+      const candidatos = await fetchProductosPorNombre(porRelacionar.flatMap((p) => terminosDeBusqueda(p.descripcion)));
+      if (captura !== opKey.current) return;
+      setSugerencias(
+        Object.fromEntries(
+          porRelacionar.flatMap((p) => {
+            const product = sugerirProducto(p.descripcion, candidatos);
+            return product ? [[p.id, product]] : [];
+          })
+        )
+      );
+    } catch {
+      // Sin sugerencias se sigue con el buscador.
+    }
   }
 
   function handleFileChange(f: File | null) {
@@ -315,6 +339,7 @@ export function NewPurchaseDialog({
             ? `${reconocidos.length} ya tienen producto y ${porRelacionar.length} falta(n) por relacionar.`
             : "Revisa cantidades y captura lote y caducidad.",
       });
+      void cargarSugerencias(porRelacionar);
       void enParalelo([...new Set(reconocidos.map((r) => r.product.documentId))], 4, cargarCostos);
     } catch (err) {
       if (captura === opKey.current && !(err instanceof CfdiError && err.conservarAdjunto)) setFile(null);
@@ -329,8 +354,15 @@ export function NewPurchaseDialog({
 
   function handleAsignarPendiente(pendiente: PendienteFactura, product: ProductType) {
     if (!items.some((i) => i.product === product.documentId)) void cargarCostos(product.documentId);
-    setItems((prev) => conConcepto(prev, pendiente, product));
-    setPendientes((prev) => prev.filter((p) => p.id !== pendiente.id));
+    // La factura repite el artículo cuando sale de varios lotes: se relacionan todos de una vez.
+    const mismos = pendientes.filter(
+      (p) =>
+        p.id === pendiente.id ||
+        (p.clave === pendiente.clave && p.descripcion === pendiente.descripcion && Number.isInteger(p.cantidad))
+    );
+    const ids = new Set(mismos.map((p) => p.id));
+    setItems((prev) => mismos.reduce((lista, p) => conConcepto(lista, p, product), prev));
+    setPendientes((prev) => prev.filter((p) => !ids.has(p.id)));
   }
 
   function handleNoEsProducto(idx: number) {
@@ -360,6 +392,7 @@ export function NewPurchaseDialog({
     setItems([]);
     setFactura(null);
     setPendientes([]);
+    setSugerencias({});
     setLeyendoFactura(false);
     setArchivoPerdido(null);
     setCompraGuardada(null);
@@ -725,6 +758,7 @@ export function NewPurchaseDialog({
             proveedorDocId={proveedorDocId}
             factura={factura}
             pendientes={pendientes}
+            sugerencias={sugerencias}
             onAsignarPendiente={handleAsignarPendiente}
             onOmitirPendiente={(p) => setPendientes((prev) => prev.filter((x) => x.id !== p.id))}
             onNoEsProducto={handleNoEsProducto}

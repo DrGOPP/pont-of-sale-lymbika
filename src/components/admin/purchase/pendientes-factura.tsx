@@ -9,15 +9,16 @@ import { PendienteFactura } from "./types";
 
 interface PendientesFacturaProps {
   pendientes: PendienteFactura[];
+  sugerencias: Record<string, ProductType>;
   onAsignar: (pendiente: PendienteFactura, product: ProductType) => void;
   onOmitir: (pendiente: PendienteFactura) => void;
 }
 
 /**
- * Renglones de la factura sin producto. No se adivina por el nombre: entre presentaciones cambia
- * solo una cifra, y equivocarse mete el inventario y el costo a otro producto.
+ * Renglones de la factura sin producto. Se sugiere uno, pero lo confirma la persona: entre presentaciones cambia
+ * solo una cifra (o la marca del genérico), y equivocarse mete el inventario y el costo a otro producto.
  */
-export function PendientesFactura({ pendientes, onAsignar, onOmitir }: PendientesFacturaProps) {
+export function PendientesFactura({ pendientes, sugerencias, onAsignar, onOmitir }: PendientesFacturaProps) {
   const [abierto, setAbierto] = useState<string | null>(null);
   if (pendientes.length === 0) return null;
 
@@ -51,6 +52,14 @@ export function PendientesFactura({ pendientes, onAsignar, onOmitir }: Pendiente
                 </Button>
               </span>
             </div>
+            {sugerencias[p.id] && abierto !== p.id && (
+              <div className="flex items-center justify-between gap-2 rounded-md bg-background px-2 py-1.5 text-foreground">
+                <span className="min-w-0 break-words text-xs">¿Es {sugerencias[p.id].productName}?</span>
+                <Button type="button" size="sm" className="h-7 shrink-0" onClick={() => onAsignar(p, sugerencias[p.id])}>
+                  Sí, es este
+                </Button>
+              </div>
+            )}
             {abierto === p.id && (
               // Altura para que la lista de resultados quepa dentro de esta zona con scroll.
               <div className="min-h-56 text-foreground">

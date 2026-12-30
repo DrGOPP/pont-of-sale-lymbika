@@ -33,6 +33,8 @@ interface ItemsStepProps {
   proveedorDocId: string;
   factura: FacturaCargada | null;
   pendientes: PendienteFactura[];
+  /** Producto probable por id de renglón pendiente. */
+  sugerencias: Record<string, ProductType>;
   onAsignarPendiente: (pendiente: PendienteFactura, product: ProductType) => void;
   onOmitirPendiente: (pendiente: PendienteFactura) => void;
   /** Regresa a pendientes los renglones de la factura que se relacionaron con otro producto. */
@@ -70,6 +72,7 @@ export function ItemsStep({
   proveedorDocId,
   factura,
   pendientes,
+  sugerencias,
   onAsignarPendiente,
   onOmitirPendiente,
   onNoEsProducto,
@@ -103,7 +106,7 @@ export function ItemsStep({
   return (
     <>
       <div className="min-w-0 space-y-3">
-        <PendientesFactura pendientes={pendientes} onAsignar={onAsignarPendiente} onOmitir={onOmitirPendiente} />
+        <PendientesFactura pendientes={pendientes} sugerencias={sugerencias} onAsignar={onAsignarPendiente} onOmitir={onOmitirPendiente} />
         <BuscarProducto
           autoFocus
           placeholder="Escanea el código o busca por nombre o sal..."
