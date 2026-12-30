@@ -1,18 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef } from "react";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { ProductType } from "@/types/product";
-import { useSearchProducts } from "@/api/searchProducts";
 import { CostosProveedorTabla } from "@/components/admin/costos-proveedor-tabla";
-import { LocalPurchaseItem, OpcionPrecioCatalogo } from "./types";
+import { BuscarProducto } from "./buscar-producto";
+import { PendientesFactura } from "./pendientes-factura";
+import { FacturaCargada, LocalPurchaseItem, OpcionPrecioCatalogo, PendienteFactura } from "./types";
 import {
   ETIQUETA_PRECIO_CATALOGO,
   comprasTotal,
   costoSuperaMostrador,
+  diferenciaConFactura,
   faltaOtroPrecio,
   faltaResolverMostrador,
   precioMostradorFinal,
@@ -20,6 +22,7 @@ import {
   itemCostoMasAlto,
   itemQuantity,
   itemTotalLine,
+  ivaToImpuestoProducto,
   opcionPrecio,
 } from "./helpers";
 import { fmtMoney, fmtNum, fmtPct } from "@/lib/format";
@@ -28,7 +31,13 @@ import { margenMostrador } from "@/lib/costos-proveedor";
 interface ItemsStepProps {
   items: LocalPurchaseItem[];
   proveedorDocId: string;
-  onAddProduct: (product: ProductType) => void;
+  factura: FacturaCargada | null;
+  pendientes: PendienteFactura[];
+  onAsignarPendiente: (pendiente: PendienteFactura, product: ProductType) => void;
+  onOmitirPendiente: (pendiente: PendienteFactura) => void;
+  /** Regresa a pendientes los renglones de la factura que se relacionaron con otro producto. */
+  onNoEsProducto: (idx: number) => void;
+  onAddProduct: (product: ProductType, escaneado: boolean) => void;
   onChangeLoteCosto: (itemIdx: number, loteIdx: number, value: string) => void;
   onChangeCostoCatalogo: (idx: number, value: string) => void;
   onChangeOpcionPrecio: (idx: number, value: OpcionPrecioCatalogo) => void;
@@ -59,6 +68,11 @@ const IVA_OPTIONS = [
 export function ItemsStep({
   items,
   proveedorDocId,
+  factura,
+  pendientes,
+  onAsignarPendiente,
+  onOmitirPendiente,
+  onNoEsProducto,
   onAddProduct,
   onChangeLoteCosto,
   onChangeCostoCatalogo,
@@ -75,61 +89,35 @@ export function ItemsStep({
   onNext,
   onBack,
 }: ItemsStepProps) {
-  const [search, setSearch] = useState("");
-  const { results: searchResults, loading: searching } = useSearchProducts(search);
-
   const total = comprasTotal(items);
+  const diferencia = factura ? diferenciaConFactura(items, factura.total) : null;
 
-  function handleAdd(product: ProductType) {
-    setSearch("");
-    onAddProduct(product);
-  }
+  // El producto nuevo entra al final: sin esto quedaba fuera de la vista en compras largas.
+  const listaRef = useRef<HTMLDivElement>(null);
+  const cuantos = useRef(items.length);
+  useEffect(() => {
+    if (items.length > cuantos.current) listaRef.current?.scrollTo({ top: listaRef.current.scrollHeight });
+    cuantos.current = items.length;
+  }, [items.length]);
 
   return (
     <>
       <div className="min-w-0 space-y-3">
-        <div className="relative">
-          <Input
-            placeholder="Buscar producto por nombre o sal..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            autoFocus
-          />
-          {search.trim() && (
-            <div className="absolute z-10 left-0 right-0 top-full mt-1 rounded-lg border bg-background shadow-md max-h-48 overflow-y-auto">
-              {/* Los resultados anteriores siguen a la vista mientras llega la
-                  siguiente búsqueda: así el desplegable no parpadea al teclear. */}
-              {searchResults.length === 0 && (
-                <p className="px-3 py-2 text-sm text-muted-foreground">
-                  {searching ? "Buscando…" : "Sin resultados"}
-                </p>
-              )}
-              {searchResults.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className="w-full min-w-0 px-3 py-2 text-left text-sm hover:bg-muted flex items-center justify-between gap-2"
-                  onClick={() => handleAdd(p)}
-                >
-                  <span className="min-w-0 flex-1 truncate">{p.productName}</span>
-                  <span className="text-xs text-muted-foreground shrink-0">
-                    Stock: {p.stock_central}
-                  </span>
-                  <Plus className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <PendientesFactura pendientes={pendientes} onAsignar={onAsignarPendiente} onOmitir={onOmitirPendiente} />
+        <BuscarProducto
+          autoFocus
+          placeholder="Escanea el código o busca por nombre o sal..."
+          onElegir={onAddProduct}
+        />
 
         {items.length === 0 ? (
           <p className="text-center text-sm text-muted-foreground py-6">
             Busca y agrega productos a esta compra
           </p>
         ) : (
-          <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+          <div ref={listaRef} className="space-y-2 max-h-[50vh] overflow-y-auto pr-1">
             {items.map((item, idx) => (
-              <div key={idx} className="rounded-lg border px-3 py-2 space-y-2">
+              <div key={item.product} className="rounded-lg border px-3 py-2 space-y-2">
                 {/* Nombre + total + eliminar */}
                 <div className="flex items-center gap-2 min-w-0">
                   <p
@@ -150,6 +138,17 @@ export function ItemsStep({
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
+
+                {item.lotes.some((l) => l.concepto) && (
+                  <div className="flex items-start justify-between gap-2 text-xs text-muted-foreground">
+                    <span className="min-w-0 break-words">
+                      En la factura: {[...new Set(item.lotes.flatMap((l) => (l.concepto ? [l.concepto.descripcion] : [])))].join(" · ")}
+                    </span>
+                    <button type="button" className="shrink-0 text-primary hover:underline" onClick={() => onNoEsProducto(idx)}>
+                      No es este
+                    </button>
+                  </div>
+                )}
 
                 {/* IVA (por producto: es su tasa fiscal, no la del lote) */}
                 <div className="flex items-center gap-3 flex-wrap">
@@ -172,7 +171,11 @@ export function ItemsStep({
                       ))}
                     </div>
                   </div>
-
+                  {item.ivaDeFactura && ivaToImpuestoProducto(item.iva) !== item.impuestoActual && (
+                    <span className="text-xs text-amber-700">
+                      Es la tasa de la factura; el catálogo tiene otra y no se cambia. Toca la tasa para cambiarla también ahí.
+                    </span>
+                  )}
                 </div>
 
                 {/* Lotes (renglones) */}
@@ -252,16 +255,27 @@ export function ItemsStep({
           </div>
         )}
 
-        {total > 0 && (
-          <div className="flex justify-end border-t pt-2">
-            <span className="text-sm font-semibold">Total: ${fmtNum(total)}</span>
+        {(total > 0 || factura) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-sm">
+            {factura ? (
+              <span className={diferencia === null ? "text-muted-foreground" : "text-amber-700"}>
+                Factura: {fmtMoney(factura.total)}
+                {diferencia === null
+                  ? " · cuadra"
+                  : ` · ${diferencia < 0 ? "faltan" : "sobran"} ${fmtMoney(Math.abs(diferencia))}`}
+                {diferencia !== null && factura.otrosImpuestos && " (la factura trae IEPS, que aquí no se captura)"}
+              </span>
+            ) : (
+              <span />
+            )}
+            <span className="font-semibold">Total: ${fmtNum(total)}</span>
           </div>
         )}
       </div>
 
       <DialogFooter>
         <Button variant="outline" onClick={onBack}>Atrás</Button>
-        <Button onClick={onNext} disabled={items.length === 0 || items.some((i) => faltaOtroPrecio(i) || faltaResolverMostrador(i))}>
+        <Button onClick={onNext} disabled={items.length === 0 || pendientes.length > 0 || items.some((i) => faltaOtroPrecio(i) || faltaResolverMostrador(i))}>
           Siguiente
         </Button>
       </DialogFooter>

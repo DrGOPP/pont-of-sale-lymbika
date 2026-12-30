@@ -3,24 +3,7 @@
 import { useEffect, useState } from "react";
 import { ProductType } from "@/types/product";
 import { authFetch } from "@/lib/auth";
-
-/**
- * Lo que necesitan los desplegables al pintar y al elegir un producto: el nombre
- * y el precio que se muestran, más el documentId y el stock que se escriben
- * después. `impuesto` lo necesita la compra: al confirmar reescribe la tasa del
- * producto con la que precargó, y sin el campo la dejaba en "sin IVA". Sin `populate`: ninguno de los dos autocompletados pinta imagen.
- */
-const FIELDS = [
-  "documentId",
-  "productName",
-  "sal",
-  "sku",
-  "barCode",
-  "price",
-  "priceMember",
-  "stock_central",
-  "impuesto",
-];
+import { CAMPOS_PRODUCTO_COMPRA as FIELDS } from "@/api/getProductosCompra";
 
 /** Se busca por lo que el usuario tiene a la vista: caja, receta o etiqueta. */
 const SEARCH_FIELDS = ["productName", "sal", "sku", "barCode"];

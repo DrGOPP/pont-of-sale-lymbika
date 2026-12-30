@@ -19,7 +19,10 @@ import { PharmacyType } from "@/types/pharmacy";
 /** Valor del selector de destino para la bodega central. */
 export const DESTINO_BODEGA = "bodega";
 import { NewSupplierForm } from "./new-supplier-form";
+import { BuscarProveedor } from "./buscar-proveedor";
+import { FacturaCargada } from "./types";
 import { permisoApi, usePermisos } from "@/lib/permisos-context";
+import { fmtMoney } from "@/lib/format";
 
 interface SupplierStepProps {
   allProveedores: ProveedorType[];
@@ -28,7 +31,12 @@ interface SupplierStepProps {
   onProveedorChange: (id: string) => void;
   onProveedorCreated: (proveedor: ProveedorType) => void;
   file: File | null;
+  /** Con un XML de factura, además de adjuntarlo llena la compra. */
   onFileChange: (f: File | null) => void;
+  factura: FacturaCargada | null;
+  leyendoFactura: boolean;
+  /** Nombre del archivo de una captura retomada: el archivo en sí no se pudo guardar. */
+  archivoPerdido: string | null;
   notas: string;
   onNotasChange: (n: string) => void;
   pharmacies: PharmacyType[];
@@ -46,6 +54,9 @@ export function SupplierStep({
   onProveedorCreated,
   file,
   onFileChange,
+  factura,
+  leyendoFactura,
+  archivoPerdido,
   notas,
   onNotasChange,
   pharmacies,
@@ -67,24 +78,61 @@ export function SupplierStep({
     <>
       <div className="min-w-0 space-y-4">
         <div className="space-y-1.5">
-          <Label>Proveedor</Label>
+          <Label>Factura (opcional)</Label>
+          {file ? (
+            <div className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
+              <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{file.name}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  onFileChange(null);
+                  if (fileRef.current) fileRef.current.value = "";
+                }}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          ) : (
+            <div>
+              <input
+                ref={fileRef}
+                type="file"
+                className="hidden"
+                aria-label="Archivo de la factura"
+                onChange={(e) => onFileChange(e.target.files?.[0] ?? null)}
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                type="button"
+                disabled={leyendoFactura || loadingProveedores}
+                onClick={() => fileRef.current?.click()}
+              >
+                {leyendoFactura ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Paperclip className="mr-1.5 h-4 w-4" />}
+                {leyendoFactura ? "Leyendo factura..." : "Subir factura"}
+              </Button>
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">
+            {factura
+              ? `Factura ${factura.folio || factura.uuid} de ${factura.emisorNombre} por ${fmtMoney(factura.total)}. Ya se llenaron los productos.`
+              : "Con el XML se llenan solos los productos, cantidades y costos. Un PDF o foto solo queda adjunto."}
+          </p>
+          {archivoPerdido && !file && (
+            <p className="text-xs text-amber-700">Vuelve a adjuntar &quot;{archivoPerdido}&quot;: el archivo no se conserva al cerrar.</p>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="proveedor">Proveedor</Label>
           {loadingProveedores ? (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" /> Cargando...
             </div>
           ) : (
-            <Select value={proveedorDocId} onValueChange={onProveedorChange}>
-              <SelectTrigger>
-                <SelectValue placeholder="Seleccionar proveedor..." />
-              </SelectTrigger>
-              <SelectContent>
-                {allProveedores.map((p) => (
-                  <SelectItem key={p.documentId} value={p.documentId}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <BuscarProveedor proveedores={allProveedores} value={proveedorDocId} onChange={onProveedorChange} />
           )}
 
           {!showNewForm && puedeCrearProveedor && (
@@ -120,44 +168,6 @@ export function SupplierStep({
               ))}
             </SelectContent>
           </Select>
-        </div>
-
-        <div className="space-y-1.5">
-          <Label>Factura (opcional)</Label>
-          {file ? (
-            <div className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
-              <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />
-              <span className="min-w-0 flex-1 truncate">{file.name}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  onFileChange(null);
-                  if (fileRef.current) fileRef.current.value = "";
-                }}
-                className="text-muted-foreground hover:text-foreground"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-          ) : (
-            <div>
-              <input
-                ref={fileRef}
-                type="file"
-                className="hidden"
-                onChange={(e) => onFileChange(e.target.files?.[0] ?? null)}
-              />
-              <Button
-                variant="outline"
-                size="sm"
-                type="button"
-                onClick={() => fileRef.current?.click()}
-              >
-                <Paperclip className="mr-1.5 h-4 w-4" />
-                Adjuntar factura
-              </Button>
-            </div>
-          )}
         </div>
 
         <div className="space-y-1.5">

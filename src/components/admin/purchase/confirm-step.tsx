@@ -5,18 +5,25 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { AlertTriangle, Loader2 } from "lucide-react";
 import { ProveedorType } from "@/types/proveedor";
-import { LocalPurchaseItem } from "./types";
-import { ETIQUETA_PRECIO_CATALOGO, cambiaPrecioCatalogo, itemCostoParaCatalogo, itemQuantity, itemTotalLine, nuevoPrecioMostrador, quedaAbajoDelCosto } from "./helpers";
+import { FacturaCargada, LocalPurchaseItem } from "./types";
+import { ETIQUETA_PRECIO_CATALOGO, cambiaPrecioCatalogo, diferenciaConFactura, itemCostoParaCatalogo, itemQuantity, itemTotalLine, nuevoPrecioMostrador, quedaAbajoDelCosto } from "./helpers";
 import { fmtMoney, fmtNum } from "@/lib/format";
 
 interface ConfirmStepProps {
   selectedProveedor: ProveedorType | null;
   destinoNombre: string;
   file: File | null;
+  /** Archivo de una captura retomada, que no se pudo conservar. */
+  archivoPerdido: string | null;
   notas: string;
   items: LocalPurchaseItem[];
   total: number;
   loading: boolean;
+  /** Qué está haciendo el guardado, para que se vea que avanza. */
+  avance: string | null;
+  factura: FacturaCargada | null;
+  /** La compra ya quedó guardada en un intento anterior; solo falta terminar. */
+  yaGuardada: boolean;
   error: string | null;
   /** Casillas de Strapi que le faltan al rol para completar la compra; con alguna, no se confirma. */
   permisosFaltantes: string[];
@@ -29,15 +36,20 @@ export function ConfirmStep({
   selectedProveedor,
   destinoNombre,
   file,
+  archivoPerdido,
   notas,
   items,
   total,
   loading,
+  avance,
+  factura,
+  yaGuardada,
   error,
   permisosFaltantes,
   onConfirm,
   onBack,
 }: ConfirmStepProps) {
+  const diferencia = factura ? diferenciaConFactura(items, factura.total) : null;
   return (
     <>
       <div className="min-w-0 space-y-4">
@@ -53,6 +65,9 @@ export function ConfirmStep({
           <div>
             <span className="text-muted-foreground">Factura</span>
             <p className="font-medium">{file ? file.name : "Sin adjunto"}</p>
+            {!file && archivoPerdido && (
+              <p className="text-xs text-amber-700">Falta volver a adjuntar &quot;{archivoPerdido}&quot; en el primer paso.</p>
+            )}
           </div>
           {notas && (
             <div className="col-span-2">
@@ -134,15 +149,28 @@ export function ConfirmStep({
         </div>
       )}
 
+      {factura && diferencia !== null && (
+        <p className="text-sm text-amber-700">
+          El total no cuadra con la factura ({fmtMoney(factura.total)}): {diferencia < 0 ? "faltan" : "sobran"} {fmtMoney(Math.abs(diferencia))}.
+          {factura.otrosImpuestos && " La factura trae IEPS, que aquí no se captura."}
+        </p>
+      )}
+
+      {avance && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {avance} No cierres esta pestaña.
+        </p>
+      )}
+
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       <DialogFooter>
-        <Button variant="outline" onClick={onBack} disabled={loading}>
+        <Button variant="outline" onClick={onBack} disabled={loading || yaGuardada}>
           Atrás
         </Button>
         <Button onClick={onConfirm} disabled={loading || permisosFaltantes.length > 0}>
           {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          Confirmar compra
+          {yaGuardada ? "Terminar compra" : "Confirmar compra"}
         </Button>
       </DialogFooter>
     </>

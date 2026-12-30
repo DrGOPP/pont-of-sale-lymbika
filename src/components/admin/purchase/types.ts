@@ -1,4 +1,14 @@
 import type { CostoProveedor } from "@/lib/costos-proveedor";
+import type { ConceptoCfdi, FacturaCfdi } from "@/lib/cfdi";
+import type { ImpuestoProducto } from "@/lib/pricing";
+
+/** Datos de la factura XML con la que se llenó la compra. */
+export type FacturaCargada = Omit<FacturaCfdi, "conceptos">;
+
+/** Renglón de la factura que todavía no se sabe qué producto del catálogo es. */
+export interface PendienteFactura extends ConceptoCfdi {
+  id: string;
+}
 
 // Renglón de lote dentro de un producto de la compra. Número y caducidad son opcionales:
 // un renglón con solo cantidad (sin número) equivale a "sin lote" (solo suma stock).
@@ -12,6 +22,8 @@ export interface LoteRow {
   /** Lo tecleó el operador: ya no se reemplaza al cargar los costos ni al cambiar de proveedor. */
   costoManual?: boolean;
   fechaCaducidad?: string; // "YYYY-MM-DD"
+  /** Renglón de la factura XML del que salió. */
+  concepto?: PendienteFactura;
 }
 
 /**
@@ -32,6 +44,13 @@ export interface LocalPurchaseItem {
    */
   stockActual: number;
   iva: "iva8" | "iva16" | "exento";
+  /** `impuesto` del producto en el catálogo. `undefined` = no se sabe, y entonces siempre se escribe. */
+  impuestoActual?: ImpuestoProducto;
+  /**
+   * La tasa la puso la factura XML y nadie la tocó: cuenta para el total, pero no se escribe en el
+   * producto. Un proveedor puede facturar al 16 % lo que aquí se vende al 8 % de la frontera.
+   */
+  ivaDeFactura?: boolean;
   /** `priceMember` del producto al agregarlo: lo que se conserva con la opción "actual". */
   precioCatalogoActual: number | null;
   /** Precio de mostrador sin IVA al agregar el producto. */

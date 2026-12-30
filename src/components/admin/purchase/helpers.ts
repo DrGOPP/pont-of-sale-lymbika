@@ -153,3 +153,34 @@ export function ivaDesdeProducto(product: ProductType): LocalPurchaseItem["iva"]
   const actual = productImpuesto(product);
   return actual === "iva0" ? "exento" : actual;
 }
+
+/** La compra va a cambiar la tasa de IVA del producto en el catálogo. */
+export function cambiaImpuesto(item: LocalPurchaseItem): boolean {
+  return !item.ivaDeFactura && ivaToImpuestoProducto(item.iva) !== item.impuestoActual;
+}
+
+/**
+ * Lo que hay que escribir en el producto al confirmar; `null` = nada. Cada guardado de producto
+ * tarda varios segundos en Strapi (guarda y vuelve a publicar), así que los que no cambian se omiten.
+ */
+export function cambiosDeProducto(
+  item: LocalPurchaseItem
+): { price?: number; priceMember?: number; impuesto?: ImpuestoProducto } | null {
+  const mostrador = nuevoPrecioMostrador(item);
+  const cambios = {
+    ...(mostrador !== undefined ? { price: mostrador } : {}),
+    ...(cambiaPrecioCatalogo(item) ? { priceMember: itemCostoParaCatalogo(item) } : {}),
+    ...(cambiaImpuesto(item) ? { impuesto: ivaToImpuestoProducto(item.iva) } : {}),
+  };
+  return Object.keys(cambios).length > 0 ? cambios : null;
+}
+
+/**
+ * Lo capturado menos el total de la factura; `null` si cuadra. El costo por pieza se guarda en
+ * centavos, así que se tolera medio centavo por pieza.
+ */
+export function diferenciaConFactura(items: LocalPurchaseItem[], totalFactura: number): number | null {
+  const piezas = items.reduce((sum, i) => sum + itemQuantity(i), 0);
+  const diferencia = centavos(comprasTotal(items) - totalFactura);
+  return Math.abs(diferencia) <= Math.max(0.05, piezas * 0.006) ? null : diferencia;
+}
